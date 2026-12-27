@@ -9,7 +9,7 @@ export const SCALE = { H: 10, V: 4 };
 export const slopeToGrade = (dyds) => (dyds * SCALE.V / SCALE.H) * 100;   // -> percent
 export const gradeToSlope = (pct) => (pct / 100) * SCALE.H / SCALE.V;     // -> world dy/ds
 
-export const WORLD = { W: 1760, D: 1100, CELL: 4, STUB: 210, WATER: 0 };
+export const WORLD = { CELL: 4, STUB: 210, WATER: 0 };          // each land sets its own size in ENVS
 
 // The whole track box: 3 straights + 3 curves (each left and right).
 // dir: -1 = left, +1 = right. Lengths and radii in world units.
@@ -39,7 +39,7 @@ export const BUILD = {
   CONNECT_RANGE: 330,
 };
 // $ millions per world unit (10 m)
-export const COST = { ground: 0.03, earth: 0.0012, bridge: 0.12, bridgeH: 0.003, tunnel: 0.30 };
+export const COST = { ground: 0.03, earth: 0.0012, bridge: 0.12, bridgeH: 0.003, tunnel: 0.30, street: 0.06 };   // street: extra for surface track in the city
 
 // Vehicles. mass in tonnes, force in kN, power in kW, speed in km/h, len in world units.
 export const ENGINES = {
@@ -56,27 +56,24 @@ export const CARS = {
 export const FREIGHT_CARS = ['hopper', 'boxcar', 'logs', 'tank'];
 
 export const TRAINS = {
-  steam: { name: 'Steam train', minR: 80, maxGrade: 4, costMul: 1, brake: 0.35, accel: 0.4, timeScale: 13, maxCars: 14 },
+  steam: { name: 'Steam train', minR: 80, maxGrade: 4, costMul: 1, brake: 0.35, accel: 0.4, timeScale: 15, maxCars: 14 },
   speed: { name: 'High-speed train', minR: 180, maxGrade: 3.5, costMul: 3, brake: 0.7, accel: 0.9, timeScale: 8, maxCars: 6,
            TE: 420, P: 13000, vmax: 320, endMass: 68, midMass: 52, endLen: 24, midLen: 21, paxMid: 90, paxEnd: 40 },
 };
 
+// W, D: map size. sit: lowest and highest a station may stand (start, end). seed: the map shown first.
+// chains: [x, width, pass floor height, peak size]. ridges: [x, width, low, high].
 export const ENVS = {
-  valley:   { name: 'Willow Valley', blurb: 'Rolling farmland cut by a wide river.', from: 'Alder Mill', to: 'Fairhaven' },
-  mountain: { name: 'Granite Pass', blurb: 'A river gorge, then a wall of peaks with one gap through.', from: 'Ironbridge', to: 'Summit Falls' },
+  valley: { name: 'Willow Valley', level: 'Easy', blurb: 'Farmland, two rivers and two lines of hills.', from: 'Alder Mill', to: 'Fairhaven', seed: 7, W: 2400, D: 1100, look: 'valley', salt: 1, sit: [9, 17, 9, 20], rivers: [660, 1400] },
+  mountain: { name: 'Granite Pass', level: 'Medium', blurb: 'A river gorge, a wall of peaks with one gap, then a last ridge.', from: 'Ironbridge', to: 'Summit Falls', seed: 3, W: 2400, D: 1100, look: 'mountain', salt: 2, sit: [9, 38, 9, 46], rivers: [505], chains: [[960, 270, 27, 1]], ridges: [[1660, 120, 12, 46]] },
+  city: { name: 'Harbor City', level: 'Hard', blurb: 'From quiet suburbs, over the river and into downtown. Towers will not move.', from: 'Maple Heights', to: 'Harbor Central', seed: 5, W: 2900, D: 1100, look: 'valley', salt: 3, sit: [10, 22, 13, 20], rivers: [1330], city: true, tunnelAt: 8 },
+  ranges: { name: 'Twin Ranges', level: 'Expert', blurb: 'The long haul: two mountain walls and three river crossings.', from: 'Gold Creek', to: 'Far Haven', seed: 4, W: 3400, D: 1100, look: 'mountain', salt: 4, sit: [9, 38, 9, 44], rivers: [500, 1560, 2790], chains: [[950, 260, 27, 1], [2190, 290, 34, 1.05]], ridges: [] },
 };
 
-// budget is $M. Goals and budgets come from routes the surveyor found (npm run par prints them).
-export const JOBS = [
-  { id: 'v-freight', env: 'valley',   seed: 7,  train: 'steam', type: 'freight', title: 'Coal for Fairhaven', goal: { tons: 540 }, budget: 80 },
-  { id: 'v-coach',   env: 'valley',   seed: 7,  train: 'steam', type: 'coach',   title: 'The Market Day train', goal: { pax: 360, time: 630 }, budget: 66 },
-  { id: 'v-speed',   env: 'valley',   seed: 7,  train: 'speed', type: 'speed',   title: 'Valley Express', goal: { time: 310 }, budget: 245 },
-  { id: 'm-freight', env: 'mountain', seed: 3,  train: 'steam', type: 'freight', title: 'Ore over the pass', goal: { tons: 420 }, budget: 84 },
-  { id: 'm-coach',   env: 'mountain', seed: 3,  train: 'steam', type: 'coach',   title: 'The Summit Mail', goal: { pax: 240, time: 690 }, budget: 78 },
-  { id: 'm-speed',   env: 'mountain', seed: 3,  train: 'speed', type: 'speed',   title: 'Granite Bullet', goal: { time: 330 }, budget: 300 },
-];
-// For new random maps: goals are fixed, the budget is worked out from the surveyor's own route.
-export const GOALS = {
-  valley:   { freight: { tons: 480 }, coach: { pax: 300, time: 660 }, speed: { time: 330 } },
-  mountain: { freight: { tons: 420 }, coach: { pax: 240, time: 720 }, speed: { time: 345 } },
+// Contract names and size. Time limits and budgets are in maps.js, measured from routes the surveyor found.
+export const JOBS = {
+  valley:   { freight: ['Coal for Fairhaven', 540], coach: ['The Market Day train', 300], speed: ['Valley Express'] },
+  mountain: { freight: ['Ore over the pass', 420], coach: ['The Summit Mail', 240], speed: ['Granite Bullet'] },
+  city:     { freight: ['Steel for the skyline', 480], coach: ['The Commuter Special', 300], speed: ['Downtown Direct'] },
+  ranges:   { freight: ['The Gold Creek haul', 360], coach: ['The Overland', 240], speed: ['Twin Peaks Flyer'] },
 };

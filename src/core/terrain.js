@@ -1,28 +1,27 @@
-import { WORLD } from './config.js';
+import { WORLD, ENVS } from './config.js';
 import { makeNoise, rng, smooth, lerp, clamp } from './noise.js';
+import { buildCity } from './city.js';
 
 // Heights are world units; water is always the flat plane y = 0.
 export class Terrain {
   constructor(env, seed) {
-    this.env = env; this.seed = seed;
-    this.nx = Math.round(WORLD.W / WORLD.CELL) + 1;
-    this.nz = Math.round(WORLD.D / WORLD.CELL) + 1;
+    const E = ENVS[env]; this.env = env; this.seed = seed; this.W = E.W; this.D = E.D; this.look = E.look; this.tunnelAt = E.tunnelAt || 10;
+    this.nx = Math.round(this.W / WORLD.CELL) + 1; this.nz = Math.round(this.D / WORLD.CELL) + 1;
     this.h = new Float32Array(this.nx * this.nz);
-    const N = makeNoise(seed * 31 + (env === 'valley' ? 1 : 2)), r = rng(seed + 100);
-    this.N = N;
-    const ph = r() * 6.28, zA = WORLD.D * (0.38 + r() * 0.24), zB = WORLD.D * (0.34 + r() * 0.32);
-    const aA = (r() - .5) * .3, aB = (r() - .5) * .4;
-    this.river = env === 'valley'
-      ? (z) => 660 + 110 * Math.sin(z / 200 + ph) + 34 * Math.sin(z / 83 + ph * 2)
-      : (z) => 505 + 55 * Math.sin(z / 190 + ph) + 20 * Math.sin(z / 71 + ph * 2);
-    this.passZ = (x) => WORLD.D / 2 + 125 * Math.sin((x - 900) / 150 + ph);
-    const raw = env === 'valley' ? this.valley.bind(this) : this.mountain.bind(this);
+    const N = this.N = makeNoise(seed * 31 + E.salt), r = rng(seed + 100), D = this.D;
+    const ph = r() * 6.28, zA = D * (0.38 + r() * 0.24), zB = D * (0.34 + r() * 0.32), aA = (r() - .5) * .3, aB = (r() - .5) * .4;
+    const wind = (x0, a, l, a2, l2, p) => (z) => x0 + a * Math.sin(z / l + p) + a2 * Math.sin(z / l2 + p * 2);
+    this.rivers = E.rivers.map((x, i) => E.look === 'mountain' ? wind(x, 55, 190, 20, 71, ph + i * 2.1) : wind(x, E.city ? 46 : i ? 70 : 110, 200, E.city ? 0 : 34, 83, ph + i * 2.6));
+    this.river = this.rivers[0];
+    this.passZ = (x) => D / 2 + 125 * Math.sin((x - 900) / 150 + ph);
+    this.hill = { x: E.city ? this.river(D / 2) + 440 : 0, z: D * (r() > .5 ? .24 : .76) };
+    const raw = this[E.city ? 'metro' : E.look].bind(this);
 
     // Stations: railhead pose where the player starts (A) and must arrive (B).
     const flat = (x, z) => { let s = 0; for (let i = 0; i < 9; i++) s += raw(x + (i % 3 - 1) * 40, z + ((i / 3 | 0) - 1) * 40); return s / 9; };
-    const xA = 245, xB = 1505;
-    this.A = { x: xA, z: zA, th: aA, y: clamp(flat(xA - 60, zA), 9, env === 'valley' ? 17 : 38) };
-    this.B = { x: xB, z: zB, th: aB, y: clamp(flat(xB + 60, zB), 9, env === 'valley' ? 20 : 46) };
+    const xA = 245, xB = this.W - 255, [loA, hiA, loB, hiB] = E.sit;
+    this.A = { x: xA, z: zA, th: aA, y: clamp(flat(xA - 60, zA), loA, hiA) };
+    this.B = { x: xB, z: zB, th: E.city ? aA : aB, y: clamp(flat(xB + 60, zB), loB, hiB) };
 
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) {
       const x = i * WORLD.CELL, z = j * WORLD.CELL;
@@ -35,29 +34,41 @@ export class Terrain {
       }
       this.h[j * this.nx + i] = h;
     }
+    if (E.city) buildCity(this);
+  }
+  inCity(x, z) { if (!this.zone) return false; const k = Math.round(z / WORLD.CELL) * this.nx + Math.round(x / WORLD.CELL); return this.zone[k] === 2; }
+  // Building standing in the way at this spot, if any (already widened to the clearance a train needs).
+  building(x, z) {
+    if (!this.roof) return null; const i = Math.round(x / WORLD.CELL), j = Math.round(z / WORLD.CELL);
+    return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? null : this.buildings[this.roof[j * this.nx + i]];
   }
   valley(x, z) {
     const N = this.N;
     let h = 17 + N.fbm(x / 330, z / 330, 3) * 38 + N.fbm(x / 120, z / 120, 3) * 13;
-    const hill = Math.exp(-(((x - 1080 - 70 * Math.sin(z / 170)) / 130) ** 2));    // a line of hills with saddles
-    h += hill * (14 + 48 * smooth(-.35, .4, N.n2(z / 190 + 3.3, 7.7)));
+    for (const [x0, w, lo, hi, q] of [[1080, 130, 14, 48, 3.3], [1690, 115, 10, 44, 8.1]]) {   // two lines of hills with saddles
+      const hill = Math.exp(-(((x - x0 - 70 * Math.sin(z / 170 + q)) / w) ** 2)); h += hill * (lo + hi * smooth(-.35, .4, N.n2(z / 190 + q, 7.7)));
+    }
     h = h < 6 ? 3 + 3 * Math.exp((h - 6) / 3) : h;
-    const d = Math.abs(x - this.river(z)) * .92, w = 21;
-    h = lerp(3.2 + N.n2(x / 60, z / 60), h, smooth(w, 150, d));
-    return lerp(-6, h, smooth(w * .5, w * 1.3, d));
+    this.rivers.forEach((rv, i) => { const d = Math.abs(x - rv(z)) * .92, w = i ? 12 : 21; h = lerp(3.2 + N.n2(x / 60, z / 60), h, smooth(w, i ? 95 : 150, d)); h = lerp(-6, h, smooth(w * .5, w * 1.3, d)); });
+    return h;
   }
   mountain(x, z) {
-    const N = this.N;
+    const N = this.N, E = ENVS[this.env];
     let h = 36 + N.fbm(x / 300, z / 300, 3) * 18 + N.fbm(x / 90, z / 90, 3) * 5;
-    const chain = Math.exp(-Math.pow(Math.abs(x - 960) / 270, 2.6));
-    const dz = Math.abs(z - this.passZ(x)), wall = smooth(16, 170, dz);
-    const peaks = 60 + 110 * N.ridge(x / 260, z / 260, 5);
-    h += chain * (wall * peaks + 27);                                          // the pass floor still climbs
-    const edge = Math.max(smooth(210, 0, z), smooth(WORLD.D - 210, WORLD.D, z)); // framed by mountains
+    const peaks = 60 + 110 * N.ridge(x / 260, z / 260, 5), wall = smooth(16, 170, Math.abs(z - this.passZ(x)));
+    for (const [x0, w, floor, size] of E.chains) h += Math.exp(-Math.pow(Math.abs(x - x0) / w, 2.6)) * (wall * peaks * size + floor);   // the pass floor still climbs
+    for (const [x0, w, lo, hi] of E.ridges) h += Math.exp(-(((x - x0 - 60 * Math.sin(z / 150)) / w) ** 2)) * (lo + hi * smooth(-.35, .4, N.n2(z / 180 + 4.4, 2.7)));
+    const edge = Math.max(smooth(210, 0, z), smooth(this.D - 210, this.D, z)); // framed by mountains
     h += edge * edge * (30 + 80 * N.ridge(x / 220 + 9, z / 220, 4));
-    const d = Math.abs(x - this.river(z)) * .95 + N.n2(x / 40, z / 40) * 5;
-    h = lerp(4, h, smooth(14, 72, d));
-    return lerp(-7, h, smooth(8, 20, d));
+    for (const rv of this.rivers) { const d = Math.abs(x - rv(z)) * .95 + N.n2(x / 40, z / 40) * 5; h = lerp(4, h, smooth(14, 72, d)); h = lerp(-7, h, smooth(8, 20, d)); }
+    return h;
+  }
+  metro(x, z) {                                                  // hilly suburbs, a wide river, then a flatter city with one steep park
+    const N = this.N, b = x - this.river(z), town = smooth(-60, 160, b);
+    const out = 20 + N.fbm(x / 300, z / 300, 3) * 34 + N.fbm(x / 120, z / 120, 3) * 10, inn = 17 + N.fbm(x / 420, z / 420, 2) * 9;
+    let h = lerp(Math.max(out, 7 + (out - 7) * .3), inn, town);
+    h += 34 * Math.exp(-(((x - this.hill.x) ** 2 + (z - this.hill.z) ** 2) / 90 ** 2));
+    const d = Math.abs(b); h = lerp(6, h, smooth(50, b < 0 ? 170 : 92, d)); return lerp(-7, h, smooth(38, 54, d));
   }
   at(x, z) {
     const fx = clamp(x / WORLD.CELL, 0, this.nx - 1.001), fz = clamp(z / WORLD.CELL, 0, this.nz - 1.001);

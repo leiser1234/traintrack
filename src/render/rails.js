@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { BRIDGE, TUNNEL, GROUND } from '../core/track.js';
-import { MAT, Kit } from './kit.js';
+import { MAT, Kit, canvasTex } from './kit.js';
 
 // Turns track samples into rails, ties, ballast, bridges, tunnels and (for the fast line) overhead wire.
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1);
 const mats = {
   rail: new THREE.MeshStandardMaterial({ color: '#8b9095', metalness: .9, roughness: .35 }),
   stone: new THREE.MeshStandardMaterial({ color: '#8d8577', roughness: 1, side: THREE.DoubleSide }), slab: new THREE.MeshStandardMaterial({ color: '#a9aaa6', roughness: .85, side: THREE.DoubleSide }),
+  lining: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), lamp: new THREE.MeshBasicMaterial(),
+  day: new THREE.MeshBasicMaterial({ color: '#dfe8ea', transparent: true, opacity: 0, visible: false, side: THREE.DoubleSide, depthWrite: false, fog: false }),
   dark: new THREE.MeshStandardMaterial({ color: '#2a2724', roughness: 1, side: THREE.DoubleSide }), wire: new THREE.LineBasicMaterial({ color: '#2b3035', transparent: true, opacity: .7 }),
 };
 // sweep a flat outline (list of [side, up]) along the samples
@@ -33,19 +35,22 @@ class Boxes {                                                   // thousands of 
 }
 const plain = new THREE.MeshStandardMaterial({ roughness: .9 }), steelM = new THREE.MeshStandardMaterial({ roughness: .6, metalness: .35 });
 
+const brick = () => { const t = canvasTex(256, 256, g => { g.fillStyle = '#8b8b8b'; g.fillRect(0, 0, 256, 256); for (let y = 0; y < 8; y++) for (let x = -1; x < 4; x++) { const v = 205 + ((x * 37 + y * 71) % 13) * 4; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 32 + 2, 60, 28); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+export const daylight = (k) => { mats.day.opacity = k; mats.day.visible = k > .02; };
 function portal(s, dir, fast) {                                 // stone face with an arched mouth
   const g = new THREE.Group(), sh = new THREE.Shape(); sh.moveTo(-9, -3); sh.lineTo(9, -3); sh.lineTo(9, 8.2); sh.lineTo(-9, 8.2); sh.closePath();
   const h = new THREE.Path(); h.moveTo(-2.9, -.7); h.lineTo(-2.9, 3.0); h.absarc(0, 3.0, 2.9, Math.PI, 0, true); h.lineTo(2.9, -.7); h.closePath(); sh.holes.push(h);
   const k = new Kit(), c = fast ? '#a7a9a6' : '#8a8173', c2 = fast ? '#c2c4c0' : '#a39a88'; k.extrude('matte', c, sh, 1.4, 0, 0, -.7);
   for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; k.box('matte', i % 2 ? c2 : '#948b7b', .8, .62, 1.75, Math.cos(a) * 3.25, 3.0 + Math.sin(a) * 3.25, 0, 0, 0, a); }
   for (const x of [-3.25, 3.25]) for (let y = 0; y < 5; y++) k.box('matte', y % 2 ? c2 : '#948b7b', .8, .68, 1.75, x, -.5 + y * .72, 0); k.box('matte', c2, 18.6, .5, 2.0, 0, 8.3, 0); if (!fast) for (let i = 0; i < 9; i++) k.box('matte', c, 1.1, .6, 1.5, -8.2 + i * 2.05, 8.8, 0);
+  const day = new THREE.Mesh(new THREE.ShapeGeometry(h.getPoints ? new THREE.Shape(h.getPoints(18)) : sh), mats.day); day.position.z = 1.2; day.renderOrder = 5; g.add(day);      // daylight, seen from inside
   g.add(k.build()); g.position.set(s.x, s.y, s.z); g.rotation.y = -s.th + Math.PI / 2 * -dir; return g;
 }
 
 export function buildRails(samples, { fast = false, mountain = false, ghost = false } = {}) {
   const g = new THREE.Group(); if (samples.length < 2) return g;
   let d = 0; samples = samples.map((s, i) => { if (i) d += Math.hypot(s.x - samples[i - 1].x, s.z - samples[i - 1].z); return { ...s, d }; });
-  const ties = new Boxes(plain), wood = new Boxes(plain), steel = new Boxes(steelM), conc = new Boxes(plain);
+  const ties = new Boxes(plain), wood = new Boxes(plain), steel = new Boxes(steelM), conc = new Boxes(plain), lamps = new Boxes(mats.lamp);
   for (const s of [.76, -.76]) g.add(mesh(sweep(samples, [[s - .075, -.22], [s - .04, -.05], [s - .06, 0], [s + .06, 0], [s + .04, -.05], [s + .075, -.22]].reverse()), mats.rail, false));
   const seed = i => { const v = Math.sin(i * 91.7) * 4375.5; return v - Math.floor(v); }; let n = 0;
   if (!fast) march(samples, .86, p => { const v = seed(++n); ties.put(p.x, p.y - .3, p.z, .3, .19, 2.7 + v * .12, p.th + (v - .5) * .03, Math.atan(p.g), 0, v > .6 ? '#5a4634' : v > .3 ? '#4d3b2c' : '#66523f'); });
@@ -53,7 +58,14 @@ export function buildRails(samples, { fast = false, mountain = false, ghost = fa
   for (const r of split(samples)) {
     const s = r.s, L = s[s.length - 1].d - s[0].d;
     if (r.w === GROUND) g.add(mesh(sweep(s, fast ? [[2.9, -.75], [1.75, -.34], [-1.75, -.34], [-2.9, -.75]] : [[2.8, -.78], [1.65, -.33], [-1.65, -.33], [-2.8, -.78]]), fast ? mats.slab : mats.stone, false));
-    if (r.w === TUNNEL) { const o = []; for (let i = 0; i <= 14; i++) { const a = Math.PI * i / 14; o.push([Math.cos(a) * 2.95, 3.0 + Math.sin(a) * 2.95]); } g.add(mesh(sweep(s, [[2.95, -.5], ...o, [-2.95, -.5], [2.95, -.5]]), mats.dark, false)); g.add(portal(s[0], 1, fast), portal(s[s.length - 1], -1, fast)); }
+    if (r.w === TUNNEL) {                                        // brick lining with wall lamps: the light pools rush past in the cab view
+      const o = []; for (let i = 0; i <= 14; i++) { const a = Math.PI * i / 14; o.push([Math.cos(a) * 2.95, 3.0 + Math.sin(a) * 2.95]); }
+      const ring = [[2.95, -.5], ...o, [-2.95, -.5], [2.95, -.5]], tg = sweep(s, ring), m = ring.length - 1, col = [], uv = []; const GAP = 16, c0 = fast ? [.55, .6, .63] : [.62, .42, .29];
+      const lit = (i, j) => { const u = (s[i].d - s[0].d) % GAP, k = Math.min(u, GAP - u), y = ring[j % ring.length][1], side = Math.max(0, 1 - Math.abs(y - 3.4) / 5), b = (.05 + .95 * Math.exp(-((k / 3.6) ** 2)) * side) * (j >= m - 1 ? .35 : 1); return c0.map(v => v * b); };
+      for (let i = 0; i < s.length - 1; i++) for (let j = 0; j < m; j++) for (const [a, b] of [[i, j], [i, j + 1], [i + 1, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]) { col.push(...lit(a, b)); uv.push(s[a].d / 1.7, b * .62 / .9); }
+      tg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); tg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); mats.lining.map ||= brick(); g.add(mesh(tg, mats.lining, false)); march(s, GAP, p => { for (const q of [2.82, -2.82]) lamps.put(p.x - Math.sin(p.th) * q, p.y + 3.4, p.z + Math.cos(p.th) * q, .7, .34, .14, p.th, 0, 0, '#ffdf9e'); }, GAP);
+      g.add(portal(s[0], 1, fast), portal(s[s.length - 1], -1, fast));
+    }
     if (r.w === BRIDGE) {
       if (fast) {                                                // concrete viaduct
         g.add(mesh(sweep(s, [[2.6, .55], [2.6, -.6], [1.2, -.95], [.95, -2.5], [-.95, -2.5], [-1.2, -.95], [-2.6, -.6], [-2.6, .55], [-2.35, .55], [-2.35, -.35], [2.35, -.35], [2.35, .55], [2.6, .55]]), mats.slab));
@@ -82,7 +94,7 @@ export function buildRails(samples, { fast = false, mountain = false, ghost = fa
       if (last) { pts.push(last.x, last.y + 5.36, last.z, p.x, p.y + 5.36, p.z); const m = [(last.x + p.x) / 2, (last.y + p.y) / 2 + 5.55, (last.z + p.z) / 2]; pts.push(last.x, last.y + 6.1, last.z, ...m, ...m, p.x, p.y + 6.1, p.z); } last = p; }, 6);
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); if (pts.length) g.add(new THREE.LineSegments(wg, mats.wire));
   }
-  for (const b of [ties, wood, steel, conc]) { const m = b.mesh(); if (m) g.add(m); } return g;
+  for (const b of [ties, wood, steel, conc, lamps]) { const m = b.mesh(); if (m) g.add(m); } return g;
 }
 export function disposeRails(g) { g.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.geometry && o.geometry !== box) o.geometry.dispose(); }); }
 

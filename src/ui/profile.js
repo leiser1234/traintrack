@@ -1,15 +1,22 @@
 import { WORLD } from '../core/config.js';
 import { BRIDGE, TUNNEL } from '../core/track.js';
-// Side view of the line: land, rails, and what lies between the railhead and the station.
-export function drawProfile(cv, track, { extra, at } = {}) {
-  const r = cv.getBoundingClientRect(), D = Math.min(2, devicePixelRatio || 1), W = r.width, H = r.height; if (!W) return; if (cv.width !== Math.round(W * D)) { cv.width = Math.round(W * D); cv.height = Math.round(H * D); }
-  const g = cv.getContext('2d'); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); const T = track.terrain, B = T.B, laid = []; let d = 0;
-  const push = (list, S, base) => { for (const s of S) list.push({ d: base + s.s, y: s.y, gy: s.gy, w: s.w }); }; for (const p of track.pieces) { push(laid, p.samples, d); d += p.len; } const head0 = d, ghost = []; if (extra) { push(ghost, extra.samples, d); d += extra.len; }
-  const h = extra ? extra.end : track.head, rest = track.done || extra?.joins ? 0 : Math.hypot(B.x - h.x, B.z - h.z), ahead = []; for (let i = 0; i <= 60 && rest; i++) { const t = i / 60; ahead.push({ d: d + rest * t, gy: T.at(h.x + (B.x - h.x) * t, h.z + (B.z - h.z) * t) }); }
-  const all = [...laid, ...ghost, ...ahead], L = d + rest || 1; let lo = 0, hi = 40; for (const p of all) { hi = Math.max(hi, p.gy, p.y || 0); lo = Math.min(lo, p.gy); } hi += 5; const X = v => v / L * (W - 14) + 5, Y = v => H - 13 - (v - lo) / (hi - lo) * (H - 20);
+// Side view of the line: land, rails, joints, and what lies between the railhead and the station.
+// Returns the scale it used, so the caller can turn a touch back into a joint and a height.
+export function drawProfile(cv, track, { extra, at, joints, sel, weak, lock } = {}) {
+  const r = cv.getBoundingClientRect(), D = Math.min(2, devicePixelRatio || 1), W = r.width, H = r.height; if (!W) return null; if (cv.width !== Math.round(W * D) || cv.height !== Math.round(H * D)) { cv.width = Math.round(W * D); cv.height = Math.round(H * D); }
+  const g = cv.getContext('2d'); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); const T = track.terrain, B = T.B, laid = [], J = []; let d = 0;
+  const push = (list, S, base) => { for (const s of S) list.push({ d: base + s.s, y: s.y, gy: s.gy, w: s.w, x: s.x, z: s.z }); };
+  track.pieces.forEach((p, k) => { push(laid, p.samples, d); d += p.len; if (!p.joins) J.push({ k, d, y: p.end.y }); }); const head0 = d, ghost = []; if (extra) { push(ghost, extra.samples, d); d += extra.len; }
+  const h = extra ? extra.end : track.head, rest = track.done || extra?.joins ? 0 : Math.hypot(B.x - h.x, B.z - h.z), ahead = []; for (let i = 0; i <= 80 && rest; i++) { const t = i / 80, x = h.x + (B.x - h.x) * t, z = h.z + (B.z - h.z) * t; ahead.push({ d: d + rest * t, gy: T.at(x, z), x, z }); }
+  const all = [...laid, ...ghost, ...ahead], L = d + rest || 1; let lo = 0, hi = 40; for (const p of all) { hi = Math.max(hi, p.gy, p.y || 0); lo = Math.min(lo, p.gy, p.y ?? 0); } hi += 5; if (lock) { lo = lock.lo; hi = lock.hi; }
+  const pad = joints ? 9 : 6, X = v => v / L * (W - 2 * pad - 4) + pad, Y = v => H - 13 - (v - lo) / (hi - lo) * (H - 20);
+  if (T.roof) { g.fillStyle = '#6d7f8a'; for (const p of [...laid, ...ghost, ...ahead]) { const b = T.building(p.x, p.z); if (b && b.kind !== 'road') g.fillRect(X(p.d) - .8, Y(b.top), 1.8, Math.max(0, Y(p.gy) - Y(b.top))); } }
   const land = (l, c) => { if (!l.length) return; g.fillStyle = c; g.beginPath(); g.moveTo(X(l[0].d), H - 13); for (const p of l) g.lineTo(X(p.d), Y(Math.max(p.gy, WORLD.WATER))); g.lineTo(X(l[l.length - 1].d), H - 13); g.fill(); g.fillStyle = '#4aa3c7'; for (const p of l) if (p.gy < .3) g.fillRect(X(p.d) - 1, Y(0), 2.5, H - 13 - Y(0)); }; land(laid, '#4f6b4f'); land(ghost, '#6f8c62'); land(ahead, '#34493d');
-  const line = (l, o) => { for (let i = 1; i < l.length; i++) { g.strokeStyle = l[i].w === BRIDGE ? '#8fd3ff' : l[i].w === TUNNEL ? '#d59a62' : '#f3ead6'; g.lineWidth = o; g.beginPath(); g.moveTo(X(l[i - 1].d), Y(l[i - 1].y)); g.lineTo(X(l[i].d), Y(l[i].y)); g.stroke(); } }; line(laid, 2.4); line(ghost, 4);
+  const line = (l, o) => { for (let i = 1; i < l.length; i++) { g.strokeStyle = l[i].w === BRIDGE ? '#8fd3ff' : l[i].w === TUNNEL ? '#e0a066' : '#f3ead6'; g.lineWidth = o; g.beginPath(); g.moveTo(X(l[i - 1].d), Y(l[i - 1].y)); g.lineTo(X(l[i].d), Y(l[i].y)); g.stroke(); } }; line(laid, 2.4); line(ghost, 4);
   if (rest) { g.strokeStyle = '#ffd95e88'; g.setLineDash([3, 4]); g.lineWidth = 1.2; g.beginPath(); g.moveTo(X(d), Y(h.y)); g.lineTo(X(L), Y(B.y)); g.stroke(); g.setLineDash([]); } g.fillStyle = '#ffd95e'; g.beginPath(); g.arc(X(L), Y(B.y), 4, 0, 7); g.fill();
+  if (weak !== undefined && laid.length) { const p = laid.reduce((a, b) => Math.abs(b.d - weak) < Math.abs(a.d - weak) ? b : a, laid[0]), x = X(p.d), y = Y(p.y) - 9; g.fillStyle = '#ffb52e'; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 5, y - 8); g.lineTo(x + 5, y - 8); g.fill(); }   // the climb that limits the load
+  if (joints) for (const j of J) { const on = j.k === sel, x = X(j.d), y = Y(j.y); if (on) { g.strokeStyle = '#ffffff55'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, H - 13); g.stroke(); } g.fillStyle = on ? '#ffd95e' : '#fff'; g.strokeStyle = '#0b241d'; g.lineWidth = on ? 2.5 : 1.5; g.beginPath(); g.arc(x, y, on ? 7.5 : Math.min(4.2, 2.4 + W / L * 12), 0, 7); g.fill(); g.stroke(); }
   if (at !== undefined) { g.fillStyle = '#fff'; g.strokeStyle = '#0b241d'; g.lineWidth = 2; const p = laid.reduce((a, b) => Math.abs(b.d - at) < Math.abs(a.d - at) ? b : a, laid[0]); g.beginPath(); g.arc(X(Math.min(L, Math.max(0, at))), Y(p.y) - 1, 5.5, 0, 7); g.fill(); g.stroke(); }
   g.fillStyle = '#a9bfb2'; g.font = '500 11px "Barlow Condensed"'; g.textAlign = 'left'; g.fillText('0', 5, H - 2); g.textAlign = 'right'; g.fillText(`${(L / 100).toFixed(1)} km`, W - 4, H - 2); if (head0 && rest) { g.textAlign = 'center'; const x = X(head0); if (x > 30 && x < W - 60) g.fillText((head0 / 100).toFixed(1), x, H - 2); }
+  return { lo, hi, unitsPerPx: (hi - lo) / (H - 20), joints: J.map(j => ({ k: j.k, x: X(j.d), y: Y(j.y) })) };
 }

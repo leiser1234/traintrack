@@ -1,20 +1,20 @@
-import { ENGINES, TRAINS, GOALS, JOBS } from './config.js';
+import { ENGINES, ENVS, JOBS } from './config.js';
 import { MAPS } from './maps.js';
 import { Path, Track } from './track.js';
 import { maxLoad, estimate, specOf } from './physics.js';
 
-export const FIXED = { valley: 7, mountain: 3 };
-export function jobFor(env, type, seed) {
-  const fixed = JOBS.find(j => j.env === env && j.type === type); if (seed === fixed.seed) return fixed;
-  const m = MAPS[env][seed]?.[type], g = GOALS[env][type];
-  return { ...fixed, id: `${env}-${type}-${seed}`, seed, goal: m ? { ...g, [type === 'freight' ? 'tons' : 'time']: m[1] } : g, budget: m ? m[0] : null };   // null = survey it on the spot
+// A contract: one land, one map (seed), one kind of train.
+export function jobFor(env, type, seed = ENVS[env].seed) {
+  const [title, size] = JOBS[env][type], m = MAPS[env]?.[seed]?.[type];
+  const goal = type === 'freight' ? { tons: m ? m[1] : size } : type === 'coach' ? { pax: size, time: m ? m[1] : 0 } : { time: m ? m[1] : 0 };
+  return { id: `${env}-${type}-${seed}`, env, type, seed, train: type === 'speed' ? 'speed' : 'steam', title, goal, budget: m ? m[0] : null };
 }
-// Budget and goal for a random map, taken from a route the surveyor actually found. Never offers the impossible.
+export const testTrain = (job) => job.type === 'coach' ? { engine: 'pacific', cars: Array(job.goal.pax / 60).fill('coach') } : { mids: 4 };
+// Budget and goal, taken from a route the surveyor actually found. Never asks for the impossible.
 export function terms(job, terrain, route) {
-  if (!route) return { budget: 95 * TRAINS[job.train].costMul, goal: job.goal };
   const T = new Track(terrain, job.train); T.pieces = route.pieces; const goal = { ...job.goal };
   if (job.type === 'freight') goal.tons = Math.max(60, Math.min(goal.tons, Math.floor(maxLoad(new Path(T)).tons / 60) * 60));
-  else { const c = job.type === 'coach' ? { engine: 'pacific', cars: Array(goal.pax / 60).fill('coach') } : { mids: 4 }, e = estimate(T, specOf(job.train, c)); if (isFinite(e.time)) goal.time = Math.max(goal.time, Math.ceil(e.time * 1.04 / 10) * 10); }
+  else goal.time = Math.ceil(estimate(T, specOf(job.train, testTrain(job))).time * 1.1 / 10) * 10;
   return { budget: Math.round(route.cost * 1.2), goal };
 }
 // What route quality the goal needs, so the surveyor can look for it.

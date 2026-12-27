@@ -22,16 +22,20 @@ export class Ground {
   constructor(terrain) {
     this.t = terrain; const { nx, nz } = terrain, g = this.geo = new THREE.BufferGeometry(), n = nx * nz, C = WORLD.CELL;
     TN ||= noiseTex(256, false); WN ||= noiseTex(256, true);
-    const pos = new Float32Array(n * 3), idx = new Uint32Array((nx - 1) * (nz - 1) * 6); this.cut = new Float32Array(n);
+    const pos = new Float32Array(n * 3), urban = !!terrain.zone; this.cut = new Float32Array(n);
     for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) { pos[k * 3] = i * C; pos[k * 3 + 1] = terrain.h[k]; pos[k * 3 + 2] = j * C; }
-    for (let j = 0, q = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; if ((i + j) & 1) { idx.set([a, c, b, b, c, d], q); } else idx.set([a, c, d, a, d, b], q); q += 6; }
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aCut', new THREE.BufferAttribute(this.cut, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1));
-    this.h = pos; this.normals(0, 0, nx - 1, nz - 1); g.computeBoundingSphere();
-    const m = this.mat = new THREE.MeshStandardMaterial({ roughness: .95, metalness: 0 }); this.u = { uTN: { value: TN }, uContour: { value: 1 }, uMtn: { value: terrain.env === 'mountain' ? 1 : 0 }, uM: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, -999, 0)) }, uTown: { value: new THREE.Vector4(terrain.A.x, terrain.A.z, terrain.B.x, terrain.B.z) } };
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aCut', new THREE.BufferAttribute(this.cut, 1)); if (urban) g.setAttribute('aZone', new THREE.BufferAttribute(terrain.zone, 1));
+    this.h = pos; this.normals(0, 0, nx - 1, nz - 1);
+    const m = this.mat = new THREE.MeshStandardMaterial({ roughness: .95, metalness: 0 }); this.u = { uTN: { value: TN }, uContour: { value: 1 }, uMtn: { value: terrain.look === 'mountain' ? 1 : 0 }, uCity: { value: urban ? new THREE.Vector4(terrain.origin.x, terrain.origin.z, terrain.origin.c, terrain.origin.s) : new THREE.Vector4() }, uM: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, -999, 0)) }, uTown: { value: new THREE.Vector4(terrain.A.x, terrain.A.z, terrain.B.x, terrain.B.z) } };
+    if (urban) m.defines = { ...m.defines, URBAN: 1 };
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.u);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCut; varying float vCut; varying vec3 vW; varying vec3 vWN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = aCut; vW = position; vWN = normal;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n#ifdef URBAN\nattribute float aZone; varying float vZ;\n#endif\nattribute float aCut; varying float vCut; varying vec3 vW; varying vec3 vWN;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef URBAN\nvZ = aZone;\n#endif\nvCut = aCut; vW = position; vWN = normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        
+        #ifdef URBAN
+        varying float vZ; uniform vec4 uCity;
+        #endif
         uniform sampler2D uTN; uniform float uContour, uMtn; uniform vec4 uTown; uniform vec4 uM[16]; varying float vCut; varying vec3 vW; varying vec3 vWN;`)
         .replace('#include <color_fragment>', `
         for (int i = 0; i < 16; i++) { vec3 q = vW - uM[i].xzy; float c = cos(uM[i].w), s = sin(uM[i].w), a = q.x * c + q.z * s; if (a > -2. && a < 13. && abs(q.z * c - q.x * s) < 3.3 && q.y > -.5 && q.y < 6.8) discard; }   // tunnel mouths
@@ -43,6 +47,9 @@ export class Ground {
         vec3 c = mix(grassA, grassB, smoothstep(.35,.65, n1.g * .6 + n2.r * .4)); c = mix(c, dry, smoothstep(.55,.8,n1.b*.5+n2.g*.5) * .55);
         // farmland: patchwork fields on the flatter valley floor
         float farm = (1. - uMtn) * smoothstep(.965,.99,up) * smoothstep(1.8,3.5,H) * smoothstep(34.,22.,H);
+        #ifdef URBAN
+        farm *= step(vZ, .02);
+        #endif
         vec2 fq = vec2(vW.x * .82 + vW.z * .57, -vW.x * .57 + vW.z * .82) / vec2(74., 52.); fq.x += floor(fq.y) * .37; vec2 fi = floor(fq), ff = fract(fq);
         float fr = fract(sin(dot(fi, vec2(12.99,78.23))) * 43758.5), edge = min(min(ff.x,1.-ff.x)*74., min(ff.y,1.-ff.y)*52.);
         vec3 fc = fr < .25 ? vec3(.42,.36,.11) : fr < .45 ? vec3(.17,.27,.06) : fr < .6 ? vec3(.24,.17,.09) : fr < .72 ? vec3(.3,.34,.1) : c;
@@ -55,6 +62,23 @@ export class Ground {
         c = mix(c, vec3(.86,.9,.95), uMtn * smoothstep(118.,142., H + (nz-.5)*60.) * smoothstep(.55,.74, up));
         // shore
         c = mix(vec3(.44,.38,.26) * (.85+.3*n3.r), c, smoothstep(.6, 2.6, H + n2.r * 1.2)); c = mix(c, vec3(.05,.1,.09), smoothstep(-.2,-4.,H));
+        #ifdef URBAN
+        { // streets, on the same grid that src/core/city.js builds along
+          vec2 q = vW.xz - uCity.xy; float U = q.x * uCity.z + q.y * uCity.w, V = -q.x * uCity.w + q.y * uCity.z, far = smoothstep(900., 200., vViewPosition.z); vec3 tar = vec3(.075,.078,.082) * (.85 + .4 * n3.r), kerb = vec3(.34,.33,.31) * (.85 + .3 * n3.g);
+          if (vZ > 1.5) {
+            float jv = floor(V / 68. + .5), dv = abs(V - jv * 68.), du = abs(U - floor(U / 92. + .5) * 92.), big = step(abs(mod(jv + .5, 3.) - .5), .1), hv = mix(7., 16., big), w = fwidth(U) + fwidth(V) + .02;
+            float rv = 1. - smoothstep(hv - w, hv + w, dv), ru = 1. - smoothstep(7. - w, 7. + w, du), road = max(rv, ru); vec3 pave = mix(kerb, kerb * .8, step(.92, max(fract(U / 2.5), fract(V / 2.5))) * far);
+            if (vZ > 2.5) pave = mix(c * 1.1, vec3(.42,.36,.25), 1. - smoothstep(1.2, 1.6, abs(mod(U + V, 74.) - 37.)));
+            vec3 rd = tar; float cross_ = rv * ru; rd = mix(rd, vec3(.62,.5,.12), (1. - cross_) * far * .8 * (step(dv, .16) * (1. - big) * step(ru, .01) + step(du, .16) * step(rv, .01)));                 // centre lines
+            float lane = abs(abs(dv - 9.) - 0.); rd = mix(rd, vec3(.6), big * (1. - cross_) * far * step(lane, .13) * step(.5, fract(U / 7.)) * step(ru, .01)); rd = mix(rd, vec3(.13,.2,.06), big * step(dv, 2.4) * step(ru, .01));       // lanes and a green median
+            rd = mix(rd, vec3(.6), far * .75 * step(.5, fract(V / 1.5)) * rv * (1. - ru) * step(du, 10.) * step(7.6, du) * step(2.4 * big, dv));                                                                                     // crossings
+            c = mix(pave, rd, road); if (H < 7.) c = mix(vec3(.33,.31,.28) * (.8 + .4 * n3.r), c, smoothstep(5., 7., H));
+          } else if (vZ > .5) {
+            float V2 = V + 9. * sin(U / 95.), dv = abs(V2 - floor(V2 / 66. + .5) * 66.), du = abs(U - floor(U / 118. + .5) * 118.), d = min(du, dv), w = fwidth(U) + fwidth(V) + .02; vec2 lot = floor(vec2(U / 17.5, V2 / 33.));
+            vec3 lawn = mix(vec3(.13,.24,.06), vec3(.22,.32,.1), fract(sin(dot(lot, vec2(3.7, 9.1))) * 913.)) * (.85 + .3 * n3.r); c = mix(lawn, kerb * 1.05, (1. - smoothstep(5.9, 5.9 + w, d))); c = mix(c, tar * 1.25, 1. - smoothstep(4.5 - w, 4.5 + w, d));
+          }
+        }
+        #endif
         // town ground, and earth opened up by cuttings and banks
         float td = min(distance(vW.xz, uTown.xy), distance(vW.xz, uTown.zw)); 
         c = mix(c, mix(vec3(.3,.25,.17), vec3(.42,.37,.28), n3.r) * (.8 + .4*n2.r), vCut * (up > .9 ? .8 : .92));
@@ -63,18 +87,25 @@ export class Ground {
         diffuseColor.rgb *= c;`)
         .replace('#include <normal_fragment_maps>', `vec3 b1 = texture2D(uTN, vW.xz * .055).rgb; float bx = texture2D(uTN, (vW.xz + vec2(.6,0.)) * .055).r - b1.r, bz = texture2D(uTN, (vW.xz + vec2(0.,.6)) * .055).r - b1.r; normal = normalize(normal - (viewMatrix * vec4(bx, 0., bz, 0.)).xyz * (.75 + .4 * smoothstep(.9,.7,WN.y)) * smoothstep(900., 150., vViewPosition.z));`);
     };
-    this.mesh = new THREE.Mesh(g, m); this.mesh.receiveShadow = true; this.mesh.castShadow = true;
+    // Drawn in square chunks that share one set of points, so land outside the view costs nothing
+    this.mesh = new THREE.Group(); const K = 50;
+    for (let J = 0; J < nz - 1; J += K) for (let I = 0; I < nx - 1; I += K) {
+      const i1 = Math.min(nx - 1, I + K), j1 = Math.min(nz - 1, J + K), idx = new Uint32Array((i1 - I) * (j1 - J) * 6); let q = 0, lo = 1e9, hi = -1e9;
+      for (let j = J; j < j1; j++) for (let i = I; i < i1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; if ((i + j) & 1) idx.set([a, c, b, b, c, d], q); else idx.set([a, c, d, a, d, b], q); q += 6; lo = Math.min(lo, terrain.h[a]); hi = Math.max(hi, terrain.h[a]); }
+      const cg = new THREE.BufferGeometry(); for (const k in g.attributes) cg.setAttribute(k, g.attributes[k]); cg.setIndex(new THREE.BufferAttribute(idx, 1)); cg.boundingSphere = new THREE.Sphere(new THREE.Vector3((I + i1) / 2 * C, (lo + hi) / 2, (J + j1) / 2 * C), Math.hypot((i1 - I) * C, (j1 - J) * C, hi - lo + 24) / 2);
+      const o = new THREE.Mesh(cg, m); o.receiveShadow = o.castShadow = true; this.mesh.add(o);
+    }
     const wm = this.wm = new THREE.MeshStandardMaterial({ color: '#1d4a4c', roughness: .09, metalness: .1, normalMap: WN, normalScale: new THREE.Vector2(.35, .35), transparent: true, opacity: .87, envMapIntensity: 1.2 });
-    const wg = new THREE.PlaneGeometry(WORLD.W, WORLD.D); wg.rotateX(-Math.PI / 2); const uv = wg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * WORLD.W / 46, uv.getY(i) * WORLD.D / 46);
-    this.water = new THREE.Mesh(wg, wm); this.water.position.set(WORLD.W / 2, WORLD.WATER, WORLD.D / 2); this.water.receiveShadow = true;
+    const wg = new THREE.PlaneGeometry(terrain.W, terrain.D); wg.rotateX(-Math.PI / 2); const uv = wg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * terrain.W / 46, uv.getY(i) * terrain.D / 46);
+    this.water = new THREE.Mesh(wg, wm); this.water.position.set(terrain.W / 2, terrain.WATER, terrain.D / 2); this.water.receiveShadow = true;
     // a cut-away plinth so the map reads as a model on a table
     this.group = new THREE.Group(); this.group.add(this.mesh, this.water, this.skirt());
   }
   skirt() {
     const { t } = this, C = WORLD.CELL, p = [], c = [], B = -26, S = (ax, az, ah, bx, bz, bh) => { p.push(ax, ah, az, ax, B, az, bx, bh, bz, bx, bh, bz, ax, B, az, bx, B, bz); for (const [y, h] of [[ah, ah], [B, ah], [bh, bh], [bh, bh], [B, ah], [B, bh]]) { const q = clamp((h - y) / 40, 0, 1); c.push(.34 - .2 * q, .26 - .15 * q, .18 - .1 * q); } };
     const h = (i, j) => Math.max(t.h[j * t.nx + i], -2);
-    for (let i = 0; i < t.nx - 1; i++) { S((i + 1) * C, 0, h(i + 1, 0), i * C, 0, h(i, 0)); S(i * C, WORLD.D, h(i, t.nz - 1), (i + 1) * C, WORLD.D, h(i + 1, t.nz - 1)); }
-    for (let j = 0; j < t.nz - 1; j++) { S(0, j * C, h(0, j), 0, (j + 1) * C, h(0, j + 1)); S(WORLD.W, (j + 1) * C, h(t.nx - 1, j + 1), WORLD.W, j * C, h(t.nx - 1, j)); }
+    for (let i = 0; i < t.nx - 1; i++) { S((i + 1) * C, 0, h(i + 1, 0), i * C, 0, h(i, 0)); S(i * C, t.D, h(i, t.nz - 1), (i + 1) * C, t.D, h(i + 1, t.nz - 1)); }
+    for (let j = 0; j < t.nz - 1; j++) { S(0, j * C, h(0, j), 0, (j + 1) * C, h(0, j + 1)); S(t.W, (j + 1) * C, h(t.nx - 1, j + 1), t.W, j * C, h(t.nx - 1, j)); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals();
     return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
   }

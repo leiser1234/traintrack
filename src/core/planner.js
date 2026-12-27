@@ -1,4 +1,4 @@
-import { WORLD, PIECES, TRAINS, slopeToGrade } from './config.js';
+import { PIECES, TRAINS, slopeToGrade } from './config.js';
 import { makePiece, makeConnect } from './track.js';
 
 // A surveyor that plays the game with the same pieces the player has (weighted A*).
@@ -26,7 +26,7 @@ export function* survey(terrain, trainId, { from, maxUp = 9, minR = 0, budgetNod
     if (n % 40 === 0) yield n / budgetNodes;
     const c = makeConnect(cur.pose, B, terrain, train);
     if (c && !c.why && slopeToGrade(Math.max(...c.samples.map(s => s.g))) <= mg + .05 && c.minR >= minR) {
-      const g = cur.g + c.cost; if (!best || g < best.g) best = { g, via: c, up: cur };
+      const g = cur.g + c.cost; if (!best || g < best.g) best = { g, via: 'join', up: cur };
     }
     for (const d of PIECES) {
       if (d.R && (d.R < train.minR || d.R < minR)) continue;
@@ -35,22 +35,24 @@ export function* survey(terrain, trainId, { from, maxUp = 9, minR = 0, budgetNod
         const p = makePiece(d, cur.pose, G, terrain, train, Math.min(trainId === 'speed' ? 2.8 : 1.5, mg));
         if (p.blocked || p.G > mg + .01 || Math.abs(p.end.th - B.th) > 2.4 || back(p.end) < 30) continue;
         const g = cur.g + p.cost + (d.R ? .3 : .12) * train.costMul;
-        push({ pose: p.end, g, f: g + h(p.end), via: p, up: cur });
+        push({ pose: p.end, g, f: g + h(p.end), via: [d, p.G], up: cur });                   // keep only the recipe: storing whole pieces eats memory
       }
     }
   }
   if (!best) return tries > 1 ? yield* survey(terrain, trainId, { from, maxUp, minR, budgetNodes, tries: tries - 1, greed: greed < 1.6 ? 1.8 : 3.2 }) : null;   // try again, less fussy about cost
-  const pieces = []; for (let q = best; q && q.via; q = q.up) pieces.unshift(q.via);
+  const steps = [], pieces = [], razed = new Set(); for (let q = best; q && q.via; q = q.up) steps.unshift(q.via); let pose = start;
+  for (const v of steps) { const p = v === 'join' ? makeConnect(pose, B, terrain, train, razed) : makePiece(v[0], pose, v[1], terrain, train, 1.5, razed); for (const b of p.razed) razed.add(b); pieces.push(p); pose = p.end; }
   return { pieces, cost: pieces.reduce((a, p) => a + p.cost, 0), nodes: n };
 }
 export function runSurvey(...a) { const it = survey(...a); let r; do r = it.next(); while (!r.done); return r.value; }
 
 // Rough cost-to-go from every part of the map, ignoring curves. Leads the search to crossings and passes.
 function coarseMap(terrain, B, train, mg) {
-  const C = 40, nx = Math.floor(WORLD.W / C), nz = Math.floor(WORLD.D / C), D = new Float64Array(nx * nz).fill(Infinity), H = new Float32Array(nx * nz);
+  const C = 40, nx = Math.floor(terrain.W / C), nz = Math.floor(terrain.D / C), D = new Float64Array(nx * nz).fill(Infinity), H = new Float32Array(nx * nz), P = new Float32Array(nx * nz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     let s = 0; for (const [a, b] of [[.25, .25], [.75, .25], [.25, .75], [.75, .75], [.5, .5]]) s += terrain.at((i + a) * C, (j + b) * C);
     H[j * nx + i] = s / 5;
+    if (terrain.roof) { const seen = new Set(); let v = 0; for (let a = 2; a < C; a += 6) for (let b = 2; b < C; b += 6) { const q = terrain.building(i * C + a, j * C + b); if (q && q.kind !== 'road' && !seen.has(q.id)) { seen.add(q.id); v += q.solid ? 6 : q.val; } } P[j * nx + i] = v / C / C * 9 / train.costMul; }   // property in the way, per unit of track
   }
   const slope = mg * .025, q = [], bi = Math.min(nx - 1, B.x / C | 0), bj = Math.min(nz - 1, B.z / C | 0);
   D[bj * nx + bi] = 0; q.push([0, bi, bj]);
@@ -61,7 +63,7 @@ function coarseMap(terrain, B, train, mg) {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
       const x = i + a, z = j + b; if ((!a && !b) || x < 0 || z < 0 || x >= nx || z >= nz) continue;
       const len = Math.hypot(a, b) * C, dh = Math.abs(H[z * nx + x] - H[j * nx + i]), over = Math.max(0, dh - slope * len);
-      const per = Math.min(.30, .034 + .012 * over + (H[z * nx + x] < 3 ? .05 : 0));
+      const per = Math.min(.30, .034 + .012 * over + (H[z * nx + x] < 3 ? .05 : 0) + P[z * nx + x] + (terrain.inCity((x + .5) * C, (z + .5) * C) ? .05 : 0));
       const e = d + len * per * train.costMul; if (e < D[z * nx + x]) { D[z * nx + x] = e; q.push([e, x, z]); }
     }
   }

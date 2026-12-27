@@ -19,12 +19,12 @@
 7. Swap `store` in `src/core/save.js` for Capacitor Preferences. It is the only storage code.
 
 ## Check first on the phone
-- [ ] Frame rate on the Granite Pass menu, the heaviest view (about 1.3 million triangles with shadows)
+- [ ] Frame rate in Harbor City with the whole map in view, the heaviest case (about 2.4 million triangles with shadows; about 1 million while building)
 - [ ] Heat and battery after 15 minutes
 - [ ] Glowing ends easy to hit with a thumb; reach is 62 px in `input()`
 - [ ] Sound starts after the first tap
 
-If it is slow, in this order: tree counts in `scenery.js`, shadow map 2048 to 1024 in `world.js`, then ground cell size 4 to 5 in `config.js` (this changes the maps, so so remake `maps.js` and rerun `npm test`).
+If it is slow, in this order: tree counts in `scenery.js`, shadow map 2048 to 1024 in `world.js`, then ground cell size 4 to 5 in `config.js` (this changes the maps, so so run `npm run maps` and `npm test`).
 
 ## If you ever go native
 `src/core` is the whole game with no graphics. Port it first and check it against `tests/core.test.mjs`.

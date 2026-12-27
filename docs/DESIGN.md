@@ -21,6 +21,13 @@ Why these and not more:
 - **Fit** follows the land, picking the cheapest sensible slope. The arrows override it in 0.5% steps.
 - Near the station a gold **Join** piece appears and works out its own two curves. Lining up by hand was the fiddly, boring part.
 
+## Adjusting joints
+- Every joint shows as a white dot on the line and in the side view. Pick it in either place.
+- Changing a joint moves **only that joint**. All others keep their height, and the pieces either side take up the new slopes. That makes a change easy to predict.
+- **Even out** sets the same slope before and after a joint, the most common fix. **Lift from here** removes everything after it.
+- For freight, an amber arrow in the side view marks the climb that limits the load, so you know which joint to work on.
+- Undo steps back through laying, adjusting and lifting alike.
+
 Things deliberately left out: free-hand drawing (no decisions), piece counts or inventory (budget already does that job), undo cost.
 
 ## What the player sees while building
@@ -52,13 +59,28 @@ Stars: arrive, meet the goal, stay in budget. Over budget is allowed, it just co
 The world is a relief model: 1 unit = 10 m across and 4 m up, so hills look 2.5× taller than they are. Trains are drawn about 10× oversize. All numbers shown are real units. Change this only in `config.js`.
 
 ## Lands
-- **Willow Valley:** rolling farmland, a wide river, then a line of hills with gaps.
-- **Granite Pass:** a river gorge to bridge, then a mountain wall with one winding pass.
 
-**New random map** draws from 79 seeds the surveyor (`planner.js`) has already solved with the same nine pieces. Each budget is 1.2× the surveyor's own cost.
+| Land | Level | Distance | What makes it hard |
+|---|---|---|---|
+| Willow Valley | Easy | 20 to 24 km | Two rivers, two lines of hills with gaps |
+| Granite Pass | Medium | 20 km | Gorge, one winding pass, then a last ridge |
+| Harbor City | Hard | 25 km | Suburbs, a wide river, then streets, blocks and towers |
+| Twin Ranges | Expert | 30 to 33 km | Two mountain walls, three river crossings |
+
+### City rules
+- Track at ground level clears any building in its way and pays for it once ($0.5M for a house, up to $5M for a block).
+- A line 2.5 units above the roof passes over. A tunnel (8 units down here, 10 elsewhere) passes under. Both leave buildings standing.
+- Towers and the road bridges cannot be moved.
+- Surface track in city streets costs extra, so it is not always the cheap answer.
+- The grid lines up with both stations, and every third street is a wide boulevard, so there is always a clean way in.
+
+**New random map** draws from 91 seeds the surveyor (`planner.js`) has solved with the same nine pieces. Budgets are 1.2× its cost, and time limits 1.1× its time.
+
+## Tunnels and the camera
+Entering a tunnel switches to the cab. Coming out returns to the view you had, as soon as the hill no longer hides the train. Changing camera inside the tunnel cancels that and keeps your choice.
 
 ## Next ideas, roughly in order of value
-1. MTA-style local: 3 or 4 stops along the way; short platforms, quick starts, tight curves allowed.
+1. MTA-style local, a natural fit for Harbor City: 3 or 4 stops along the way; short platforms, quick starts, tight curves allowed.
 2. Stops and switches: serve a mine or a village on the way.
-3. Third land: coast and islands, or desert canyon.
+3. Another land: coast and islands, or desert canyon.
 4. Double-heading: a second engine for the hill.

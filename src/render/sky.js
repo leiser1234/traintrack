@@ -3,6 +3,8 @@ export const LIGHT = {
   valley:   { sun: [-.55, .62, .5], sunCol: '#ffe9c6', sunI: 3.1, top: '#3f7fc0', mid: '#a9cbe0', low: '#e8e6d6', fog: '#c5d6da', near: 900, far: 3400, env: .8 },
   mountain: { sun: [.52, .5, .62], sunCol: '#ffe0b8', sunI: 3.2, top: '#2f66a6', mid: '#96b9d6', low: '#e6ddd0', fog: '#b9c9d6', near: 800, far: 3200, env: .95 },
 };
+LIGHT.city = { ...LIGHT.valley, sun: [-.62, .52, .42], sunCol: '#ffdfb4', top: '#4b86bf', mid: '#b5cddb', low: '#ece2cf', fog: '#cfd6d6', near: 1000, far: 3800 };
+LIGHT.ranges = { ...LIGHT.mountain, sun: [.6, .42, -.5], sunCol: '#ffd6a3', top: '#35619c', low: '#ecd9c2', near: 1000, far: 3800 };
 export function makeSky(env) {
   const L = LIGHT[env], c = (h) => new THREE.Color(h);
   const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: c(L.top) }, b: { value: c(L.mid) }, d: { value: c(L.low) }, s: { value: new THREE.Vector3(...L.sun).normalize() }, sc: { value: c(L.sunCol) }, t: { value: 0 } },

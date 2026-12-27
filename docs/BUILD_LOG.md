@@ -33,7 +33,21 @@ Kept so the Android version, or another AI model, does not repeat these mistakes
 - **Problem:** cab view was mostly dark cab. **Fix:** the driver leans out of the side window.
 - **Problem:** on phones the piece label covered the tip text. **Fix:** labels stay below whatever is at the top.
 
+## Step 6. Version 0.2: longer lands, a city, joint editing, tunnel camera
+- Map size moved from one constant to each land in `ENVS`. Old saved tracks and stars do not fit the new maps, so `save.js` clears them once. Trains and settings are kept.
+- **Problem:** changing one joint shifted every joint after it, because each piece starts at the slope the last one ended on. **Fix:** `regrade()` holds every other joint's height and works out the slopes again. The leftover ripple dies out within a few pieces.
+- **Problem:** the surveyor ran out of memory in the city, because it kept every trial piece whole. **Fix:** it keeps only the recipe (piece and slope) and rebuilds the winner. City surveys went from up to 10 s to under 0.4 s, so Hint is quick too.
+- **Problem:** thousands of buildings. **Fix:** one shader draws windows and shopfronts from the size of each box; a 4-unit grid of building numbers makes the clearance check instant.
+- **Problem:** speckled windows and striped roofs. **Fix:** per-building values must be `flat` in the shader, or tiny rounding differences break the random numbers.
+- **Problem:** tunnel exits looked black in the cab view. **Fix:** a daylight panel at each mouth, visible only while the cab is dark, that fades as you reach it.
+- **Problem:** on leaving a tunnel, the outside view came back while the hill still hid the train. **Fix:** `hidden()` checks the line of sight and waits, for 75 units at most.
+- **Problem:** haze hid the longer maps when zoomed out. **Fix:** fog starts further away as the camera pulls back.
+- Ground is now drawn in chunks, so land outside the view costs nothing.
+- **After changing terrain, buildings, piece sizes, costs or goals, run `npm run maps`, then `npm test`.**
+
 ## Tested
-- Core tests: joins, curves, station join, limits, self-crossing, save and restore, load, stalling, curve speed, every built-in contract, and 24 of the 237 random-map contracts.
-- Real mouse, keyboard and touch input in Chrome; layouts at 952×427 and 427×952 (Pixel 9 Pro size).
-- **Not tested:** a real phone, a real graphics card, or sound by ear. Frame rate on the Pixel is unknown.
+- 19 core tests: joins, curves, station join, limits, self-crossing, save and restore, load, stalling, curve speed, joints, city rules, all 12 first-choice contracts and 36 random ones.
+- All 12 contracts built and run to the last station in Chrome.
+- Real mouse, keyboard and touch input, including dragging joints in the side view; layouts at 952×427 and 427×952 (Pixel 9 Pro size).
+- **Not tested by me:** a real phone, a real graphics card, or sound by ear.
+- `index.html` loads its files with `?v=0.2.0`. Change that number with each release, or browsers may keep the old game for a while.

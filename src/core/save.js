@@ -6,7 +6,10 @@ export const DEFAULTS = {
   coach: { engine: 'pacific', livery: 'green', cars: Array(6).fill('coach') }, speed: { livery: 'arctic', mids: 4 },
 };
 export class Save {
-  constructor() { this.d = { stars: {}, tracks: {}, consist: {}, budgets: {}, seen: {}, sound: true, seeds: {}, ...store.read() }; }
+  constructor() {
+    const old = store.read(); if (old.v !== 2) { delete old.stars; delete old.tracks; delete old.budgets; delete old.seeds; old.v = 2; }   // the maps changed size in version 0.2
+    this.d = { stars: {}, tracks: {}, consist: {}, budgets: {}, seen: {}, sound: true, seeds: {}, ...old };
+  }
   put() { store.write(this.d); }
   consist(type) { return this.d.consist[type] ||= structuredClone(DEFAULTS[type]); }
 }

@@ -1,13 +1,14 @@
 {
   "name": "traintracks",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "esbuild src/main.js --bundle --format=iife --minify --target=es2020 --outfile=dist/traintracks.js",
     "dev": "esbuild src/main.js --bundle --format=iife --sourcemap --outfile=dist/traintracks.js --servedir=. --serve=8123",
     "test": "node --test tests/core.test.mjs",
-    "par": "node tests/par.mjs"
+    "par": "node tests/par.mjs",
+    "maps": "node tests/makemaps.mjs valley && node tests/makemaps.mjs mountain && node tests/makemaps.mjs city && node tests/makemaps.mjs ranges && node tests/makemaps.mjs join"
   },
   "dependencies": {
     "@fontsource/barlow": "^6.0.1",

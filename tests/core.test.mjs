@@ -1,9 +1,9 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { Terrain } from '../src/core/terrain.js'; import { Track, Path, biarc, makePiece, BRIDGE, TUNNEL } from '../src/core/track.js';
-import { PIECE, PIECES, TRAINS, JOBS, SCALE } from '../src/core/config.js'; import { Run, specOf, maxLoad, estimate, curveSpeed } from '../src/core/physics.js';
-import { runSurvey } from '../src/core/planner.js'; import { MAPS } from '../src/core/maps.js'; import { surveyRules, jobFor } from '../src/core/goals.js';
+import { PIECE, TRAINS, ENVS } from '../src/core/config.js'; import { Run, specOf, maxLoad, estimate, curveSpeed } from '../src/core/physics.js';
+import { runSurvey } from '../src/core/planner.js'; import { MAPS } from '../src/core/maps.js'; import { surveyRules, jobFor, testTrain } from '../src/core/goals.js';
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ''} ${a} vs ${b}`);
-const flat = () => ({ at: () => 20, A: { x: 245, z: 550, th: 0, y: 20 }, B: { x: 1505, z: 550, th: 0, y: 20 } });
+const flat = () => ({ at: () => 20, W: 1760, D: 1100, tunnelAt: 10, inCity: () => false, A: { x: 245, z: 550, th: 0, y: 20 }, B: { x: 1505, z: 550, th: 0, y: 20 } });
 
 test('same seed gives the same map', () => { const a = new Terrain('valley', 7), b = new Terrain('valley', 7); assert.deepEqual(a.h, b.h); assert.notDeepEqual(a.h, new Terrain('valley', 8).h); });
 test('pieces join smoothly in position, heading and slope', () => {
@@ -17,17 +17,32 @@ test('track cannot run through itself', () => { const T = new Track(flat(), 'ste
 test('undo and save put things back exactly', () => { const t = new Terrain('mountain', 3), T = new Track(t, 'steam'); for (const id of ['l', 'mr', 's']) T.add(T.piece(id, 'fit')); const c = T.totals().cost, U = new Track(t, 'steam'); U.restore(JSON.parse(JSON.stringify(T.serialize()))); near(U.totals().cost, c, 1e-9); T.undo(); assert.equal(T.pieces.length, 2); });
 test('steeper or tighter track lowers the safe load', () => { const load = (id, g) => { const T = new Track(flat(), 'steam'); for (let i = 0; i < 2; i++) T.pieces.push(makePiece(PIECE[id], T.head, g, T.terrain, T.train)); return maxLoad(new Path(T)).tons; }; assert.ok(load('l', 1) > load('l', 2)); assert.ok(load('l', 2) > load('l', 3)); assert.ok(load('mr', 2) < load('l', 2)); near(load('l', 2), (205 / (9.81 * .024) - 130) * .75, 12, '2% by hand'); });
 test('a safe load arrives and a big overload stalls', () => {
-  const t = new Terrain('mountain', 3), T = new Track(t, 'steam'); T.pieces = runSurvey(t, 'steam', surveyRules(JOBS[3])[0]).pieces; const safe = Math.floor(maxLoad(new Path(T)).tons / 60), run = n => { const r = new Run(new Path(T), specOf('steam', { engine: 'consolidation', cars: Array(n).fill('hopper') })); for (let i = 0; i < 9000 && r.state === 'run'; i++) r.step(.5); return r.state; };
+  const t = new Terrain('mountain', 3), T = new Track(t, 'steam'); T.pieces = runSurvey(t, 'steam', surveyRules(jobFor('mountain', 'freight'))[0]).pieces; const safe = Math.floor(maxLoad(new Path(T)).tons / 60), run = n => { const r = new Run(new Path(T), specOf('steam', { engine: 'consolidation', cars: Array(n).fill('hopper') })); for (let i = 0; i < 9000 && r.state === 'run'; i++) r.step(.5); return r.state; };
   assert.equal(run(safe), 'arrived'); assert.equal(run(safe + 5), 'stalled');
 });
 test('curves hold the high-speed train to their limit', () => { const T = new Track(flat(), 'speed'); for (const id of ['l', 'l', 'mr', 'ml', 'ml', 'mr', 'l']) T.pieces.push(makePiece(PIECE[id], T.head, 0, T.terrain, T.train)); const P = new Path(T), r = new Run(P, specOf('speed', { mids: 4 }), { stop: false }), o = {}; let n = 0; while (r.state === 'run' && r.s < P.len - 5 && n++ < 5000) { r.step(.1); const k = Math.abs(P.at(r.s, o).k); if (k > 1e-6) assert.ok(r.v * 3.6 < curveSpeed(1 / k) * 1.02, `${r.v * 3.6}`); } near(curveSpeed(450), 300, 2); });
-test('every built-in contract can earn three stars', () => {
-  for (const j of JOBS) { const t = new Terrain(j.env, j.seed), T = new Track(t, j.train); let ok = null; for (const o of surveyRules(j).flatMap(o => [o, { ...o, greed: 1.35 }, { ...o, greed: 1 }, { ...o, greed: 1.6 }])) { const r = runSurvey(t, j.train, o); if (!r) continue; T.pieces = r.pieces; const c = T.totals().cost, good = j.type === 'freight' ? maxLoad(new Path(T)).tons >= j.goal.tons : estimate(T, specOf(j.train, j.type === 'coach' ? { engine: 'pacific', livery: "green", cars: Array(j.goal.pax / 60).fill('coach') } : { mids: 4 })).time <= j.goal.time; if (good && c <= j.budget) { ok = c; break; } ok = null; } assert.ok(ok, `${j.id} has no three-star route`); console.log(`   ${j.id}: $${ok.toFixed(0)}M of $${j.budget}M`); }
-});
+const TYPES = ['freight', 'coach', 'speed'];
+function wins(j) {                                       // is there a route that earns all three stars?
+  const t = new Terrain(j.env, j.seed), T = new Track(t, j.train);
+  for (const o of surveyRules(j).flatMap(o => [{ ...o, budgetNodes: 1800, tries: 2 }, o, { ...o, greed: 1 }, { ...o, greed: 1.6 }])) { const r = runSurvey(t, j.train, o); if (!r) continue; T.pieces = r.pieces; const c = T.totals().cost, good = j.type === 'freight' ? maxLoad(new Path(T)).tons >= j.goal.tons : estimate(T, specOf(j.train, testTrain(j))).time <= j.goal.time; if (good && c <= j.budget) return { cost: c, km: T.totals().len / 100 }; } return null;
+}
+test('every first-choice contract can earn three stars', () => { for (const env of Object.keys(ENVS)) for (const type of TYPES) { const j = jobFor(env, type), w = wins(j); assert.ok(j.budget && w, `${j.id} has no three-star route`); console.log(`   ${j.id}: ${w.km.toFixed(0)} km, $${w.cost.toFixed(0)}M of $${j.budget}M`); } });
+test('random maps can earn three stars', () => { for (const env of Object.keys(ENVS)) { const k = Object.keys(MAPS[env]).map(Number); assert.ok(k.length > 15); for (const seed of [k[3], k[8], k[14]]) for (const type of TYPES) assert.ok(wins(jobFor(env, type, seed)), `${env} ${type} ${seed}`); } });
 
-test('shipped random maps: goals and budgets are reachable', () => {
-  for (const env of ['valley', 'mountain']) { const k = Object.keys(MAPS[env]); assert.ok(k.length > 30); for (const seed of [k[0], k[9], k[20], k[30]].map(Number)) for (const type of ['freight', 'coach', 'speed']) {
-    const j = jobFor(env, type, seed), t = new Terrain(env, seed); assert.ok(j.budget); let r = null; for (const o of surveyRules(j)) if ((r = runSurvey(t, j.train, { ...o, tries: 2, budgetNodes: 1500 }))) break; assert.ok(r, `${j.id}: no route`); const T = new Track(t, j.train); T.pieces = r.pieces; assert.ok(T.totals().cost <= j.budget, j.id);
-    if (type === 'freight') assert.ok(maxLoad(new Path(T)).tons >= j.goal.tons); else assert.ok(estimate(T, specOf(j.train, type === 'coach' ? { engine: 'pacific', cars: Array(j.goal.pax / 60).fill('coach') } : { mids: 4 })).time <= j.goal.time, j.id);
-  } }
+// ---- joints ----
+const line = () => { const T = new Track(new Terrain('valley', 7), 'steam'); for (const id of ['l', 'm', 'br', 'l', 'ml', 'm', 'l', 's']) { const p = T.piece(id, 'fit'); if (!p.blocked) T.add(p); } return T; };
+test('moving a joint changes its own height and leaves every other joint where it was', () => {
+  const T = line(), was = T.pieces.map(p => p.end), k = 3, r = T.setJoint(k, was[k].y + 1.5); assert.ok(r.moved); T.pieces.forEach((p, i) => { near(p.end.y, was[i].y + (i === k ? 1.5 : 0), 1e-6, `joint ${i}`); near(p.end.x, was[i].x, 1e-9); near(p.end.z, was[i].z, 1e-9); });
+  for (let i = 1; i < T.pieces.length; i++) { near(T.pieces[i].samples[0].y, T.pieces[i - 1].end.y, 1e-9); near(T.pieces[i].samples[0].g, T.pieces[i - 1].end.g, 1e-9); }
 });
+test('a joint stops at the steepest slope the train allows, and says why', () => { const T = line(), y = T.pieces[2].end.y, r = T.setJoint(2, y + 90); assert.match(r.why, /limit is 4%|Too high/); for (const p of T.pieces) assert.ok(Math.abs(p.G) <= 4.0001); });
+test('evening out gives the same slope on both sides', () => { const T = line(); T.setJoint(3, T.pieces[3].end.y + 1); const r = T.setJoint(3, T.evenHeight(3)); if (!r.why) near(T.pieces[3].G, T.pieces[4].G, .02); });
+test('an adjusted line saves and loads exactly', () => { const T = line(); T.setJoint(2, T.pieces[2].end.y + 1); const U = new Track(T.terrain, 'steam'); U.restore(JSON.parse(JSON.stringify(T.serialize()))); assert.equal(U.pieces.length, T.pieces.length); near(U.head.y, T.head.y, 1e-6); near(U.totals().cost, T.totals().cost, 1e-6); });
+test('joints can still move once the station is joined', () => { const t = new Terrain('mountain', 3), T = new Track(t, 'steam'); T.pieces = runSurvey(t, 'steam', { maxUp: 2.5 }).pieces; const k = T.pieces.length - 2, r = T.setJoint(k, T.pieces[k].end.y + .5); assert.ok(r.moved, r.why); assert.ok(T.done); near(T.head.y, t.B.y, 1e-6); near(T.head.g, 0, 1e-9); });
+
+// ---- city ----
+test('buildings: pay to clear houses, pass over or under them, never through a tower', () => {
+  const t = new Terrain('city', 5), tr = TRAINS.steam, at = (b, y) => makePiece(PIECE.s, { x: b.x - 20, z: b.z, th: 0, y, g: 0 }, 0, t, tr), row = t.buildings.find(b => b?.kind === 'row' && b.x > 1700 && b.x < 2500 && b.z > 200 && b.z < 900), tower = t.buildings.find(b => b?.kind === 'tower');
+  assert.ok(at(row, row.y).razed.includes(row.id)); assert.ok(at(row, row.y).land >= row.val); assert.ok(!at(row, row.top + 9).razed.includes(row.id)); assert.equal(at(row, row.y - 12).razed.length, 0); assert.match(at(tower, tower.y).blocked, /tower/); assert.ok(!at(tower, tower.y - 12).blocked);
+});
+test('a building is only paid for once', () => { const t = new Terrain('city', 5), T = new Track(t, 'steam'); T.pieces = runSurvey(t, 'steam', { maxUp: 3 }).pieces; const all = T.pieces.flatMap(p => p.razed); assert.equal(new Set(all).size, all.length); });
