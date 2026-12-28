@@ -30,7 +30,7 @@ export class Terrain {
       for (const [s, dir] of [[this.A, -1], [this.B, 1]]) {
         // flat shelf along the platform tracks, melting back into the hills
         const ex = s.x + Math.cos(s.th) * WORLD.STUB * dir, ez = s.z + Math.sin(s.th) * WORLD.STUB * dir;
-        const d = segDist(x, z, s.x, s.z, ex, ez), t = smooth(34, 120, d);
+        const d = segDist(x, z, s.x, s.z, ex, ez), t = E.city ? smooth(58, 130, d) : smooth(34, 120, d);
         if (t < 1) h = lerp(s.y - 0.55, h, t);
       }
       this.h[j * this.nx + i] = h;
@@ -38,11 +38,11 @@ export class Terrain {
     if (E.city) { this.B.levels = [this.B.y - this.tunnelAt - 2.5, this.B.y + 8]; buildCity(this); }      // the city terminus has an upper and a lower level
     placeStops(this);
   }
-  inCity(x, z) { if (!this.zone) return false; const k = Math.round(z / this.cell) * this.nx + Math.round(x / this.cell); return this.zone[k] === 2; }
+  inCity(x, z) { if (!this.zone) return false; return this.plan.kindAt(x, z) === 2; }
+  walled(x, z) { return !!this.plan && this.plan.walled(x, z); }
   // Building standing in the way at this spot, if any (already widened to the clearance a train needs).
   building(x, z) {
-    if (!this.roof) return null; const i = Math.round(x / this.cell), j = Math.round(z / this.cell);
-    return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? null : this.buildings[this.roof[j * this.nx + i]];
+    return this.plan ? this.plan.building(x, z) : null;
   }
   valley(x, z) {
     const N = this.N;
@@ -81,4 +81,9 @@ export class Terrain {
 export function segDist(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, t = clamp(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz), 0, 1);
   return Math.hypot(px - ax - dx * t, pz - az - dz * t);
+}
+// Height of the land exactly as it is drawn (two flat triangles per cell), so that anything laid on it fits without gaps.
+export function surf(t, x, z) {
+  const fx = clamp(x / t.cell, 0, t.nx - 1.001), fz = clamp(z / t.cell, 0, t.nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * t.nx + i, h = t.h, a = h[k], b = h[k + 1], c = h[k + t.nx], d = h[k + t.nx + 1];
+  if ((i + j) & 1) return u + v <= 1 ? a + u * (b - a) + v * (c - a) : d + (1 - u) * (c - d) + (1 - v) * (b - d); return v >= u ? a + v * (c - a) + u * (d - c) : a + u * (b - a) + v * (d - b);
 }

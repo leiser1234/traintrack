@@ -20,7 +20,7 @@ export function* survey(terrain, trainId, { from, maxUp = 9, minR = 0, budgetNod
   const seen = new Map(), key = (p) => `${Math.round(p.x / cell)},${Math.round(p.z / cell)},${Math.round(p.th / turn)},${Math.round(p.y / 5)}${fine ? "," + Math.round(p.g / .05) : ""}`;
   const mg = Math.min(train.maxGrade, maxUp), grades = [...(train.halts ? [1.4, -1.4] : []), 'fit', ...(terrain.zone ? ['over', 'under'] : []), 0, mg, mg / 2, -train.maxGrade, -train.maxGrade / 2].map(g => rev && typeof g === 'number' ? -g : g), steep = (g) => rev ? g < -mg - .01 : g > mg + .01;
   push({ pose: start, g: 0, f: h(start), via: null, up: null });
-  let best = null, n = 0;
+  let best = null, n = 0; if (terrain.plan) budgetNodes = Math.round(budgetNodes * 1.6);      // towns have more in the way
   while (heap.length && n < budgetNodes) {
     const cur = pop();
     if (best && cur.f >= best.g) break;

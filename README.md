@@ -14,6 +14,7 @@ Lay a railway from town to town across 3D land, build the train, then see if it 
 | Lay it | Click, or Space | Tap it again, or Lay |
 | Slope up or down | Up / Down | ▲ ▼ |
 | Follow the land / hold level | G / B | Fit / Level |
+| Banks or retaining walls | W | Banks / Walls button |
 | Lift last piece | Z | Undo arrow |
 | Move, turn, zoom the view | Drag, right-drag, wheel | One finger, two fingers |
 | Lay from the other station (the two ends can meet anywhere) | X | ⇄ button |
@@ -24,7 +25,7 @@ Lay a railway from town to town across 3D land, build the train, then see if it 
 
 The light bulb asks the surveyor for the next piece on a working route.
 
-**In a city** the line runs over the street or under it. Press Over or Under, then lay.
+**In a city** the line runs over the street or under it. Press Over or Under, then lay. Ramps through town blocks always get retaining walls. Elsewhere you choose: sloping banks are cheap but wide, walls are narrow but cost more.
 
 ## The New York network
 

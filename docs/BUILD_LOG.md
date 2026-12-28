@@ -85,8 +85,42 @@ Kept so the Android version, or another AI model, does not repeat these mistakes
 
 **Saved games (`save.js`)**: named copies sit beside the automatic save. Loading first keeps a copy called "Before the last load".
 
+## Step 9. Version 0.5: towns that are planned, clean edges, retaining walls
+Reported: chopped road textures, streets to nowhere, ugly mounds and channels beside houses, stations dropped on top of rivers and streets, rough tunnel ramps, and Undo throwing the camera about.
+
+**Why the streets were chopped.** The old ground shader drew endless street grids and cut them off wherever a zone ended, corner by corner of the ground mesh. No street knew where it went.
+
+**Town plan (`src/core/plan.js`, used by New York and Harbor City, ready for any map)**
+- Every patch of land gets a label (district, park, station square or nothing). Labels are blurred and traced, and each outline becomes a street, so a district always ends at a proper road.
+- Each district's grid is clipped to its outline. A loose end is pulled back to the last cross street. Towns are joined by country roads. A test checks both ends of every street.
+- Strips too thin for a block go to the neighbour (`slim()`), so two streets never run side by side.
+- Buildings, parked cars and street trees are placed from the plan, never by guesswork.
+- The plan goes to the shader as one small picture of distances (2 units per dot). Distances stay sharp when enlarged, so street edges are clean at any zoom.
+- **Problem:** the middle line of curved streets came out broken. **Fix:** store the distance with its sign (left or right of the middle). A line where the sign changes is exact; a line where the distance is smallest is not.
+
+**Station squares.** Each station has its own square, turned with the street grid, and streets run round it. The grid of a district is lined up with its station. Newark moved west off the Passaic, Jersey City off the marsh edge. Test: every square is dry land.
+
+**Earthworks (`src/render/earth.js`)**
+- The land is never pushed up or down any more. An exact opening is cut along the line (a mask texture the ground shader reads) and filled with strips: bed, then banks or walls that end exactly on the land.
+- `surf()` in `terrain.js` gives the height of the drawn triangles, not of the smooth surface. Without it, thin gaps show along the edge.
+- The ground also needs the mask when it casts shadows (`customDepthMaterial`), or every cutting lies in the shade of land that is no longer there.
+- Where two lines run close, each strip stops halfway between them.
+- **Banks** are cheap and wide. **Walls** are narrow and dearer (`COST.wall`). Walls are required in town blocks, quays and town parks, and wherever a bank would spill over a street. Saved with the piece: 10 is added to the track count.
+
+**Tunnel mouths and bridge ends.** `headwall()` is cut to the exact shape of the cutting it stands in. Bridges start from a stone abutment. The old limit of 16 tunnel mouths is gone.
+
+**Street crossings** (`streets()` in `track.js`): level crossing with gates; road bridge over a deep cutting; short rail bridge where a bank is high; otherwise a closed street end with barriers.
+
+**Undo** no longer turns or zooms. It only slides the view if the end of the line is off the screen (`Rig.glance`).
+
+**Also fixed:** changing a joint or the track count in the New York network could forget which buildings the line had cleared, so they stood in the track.
+
+**Surveyor:** crossing checks made it four times slower. Streets are now filed by map square, and slopes are tried roughly first. Harbor City and New York budgets were surveyed again; `save.js` clears old lines there once, because streets and stations moved. Opened stages stay open.
+
 ## Tested
-- 33 tests (`npm test`): track rules, joints, city rule, platforms, all 17 first-choice contracts and 51 random ones, both-ends building, saves, the New York network, and signals.
-- All 17 contracts built and run to the last station in Chrome, three stars each. New York stage 1 played by mouse and keyboard to three stars; stages 2 to 4 are proved by test.
-- Touch input and layouts at 952×427 and 427×952 (Pixel 9 Pro size).
-- **Not tested by me:** a real phone, a real graphics card, or sound by ear. New York is the heaviest map, so check that one first on the Pixel.
+- 39 tests (`npm test`): everything from 0.4, plus streets (both ends of every one), buildings, station squares, walls, banks and crossings on Harbor City and New York.
+- All 17 first-choice contracts built and run in Chrome, three stars each. New York stage 1 played to three stars; stages 2 to 4 are proved by test.
+- Undo: heading, tilt and distance measured before and after, unchanged in both modes.
+- Layouts at 952×427 and 427×952 (Pixel 9 Pro size), with the new Banks / Walls button.
+- New York's plan takes about 4 s to work out on a slow test machine without a graphics card. Harbor City offers 11 random maps (each needs a fresh survey; run `npm run maps` with a higher number for more).
+- **Not tested by me:** a real phone, a real graphics card, or sound by ear.

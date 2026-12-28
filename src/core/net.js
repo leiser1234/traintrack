@@ -10,24 +10,25 @@ export const NEAR = 130;                                 // this close to a shar
 
 export class Line extends Track {
   constructor(net, id, from) { super(net.terrain, 'net'); this.net = net; this.id = id; this.from = from; this.to = null; this.start = net.leave(from); this.n = 2; }
-  fork(pieces) { const T = new Line(this.net, this.id, this.from); T.to = this.to; T.pieces = pieces; T.n = this.n; return T; }
-  razed() { return this.net.razed(); }
+  fork(pieces) { const T = new Line(this.net, this.id, this.from); T.to = this.to; T.wall = this.wall; T.pieces = pieces; T.n = this.n; return T; }
+  razed(but) { const s = new Set(), on = (l) => { for (const p of l) if (p !== but) for (const b of p.razed) s.add(b); }; for (const l of this.net.lines) if (l.id !== this.id) on(l.pieces); on(this.pieces); return s; }
   clash(p) {
     let run = 0; for (let i = this.pieces.length - 1; i >= 0; i--) { const q = this.pieces[i]; if (Math.hypot(q.end.x - p.end.x, q.end.z - p.end.z) < q.len + p.len + 40) for (const m of q.samples) { const back = run + q.len - m.s; if (back + p.len < 60) continue; for (const a of p.samples) if (back + a.s >= 60 && Math.abs(a.x - m.x) < 9 && Math.abs(a.z - m.z) < 9 && Math.abs(a.y - m.y) < 8) return true; } run += q.len; } return false;
   }
-  piece(id, grade, soft, n = this.n) { const p = super.piece(id, grade, soft, n); if (!p.blocked) { const h = this.net.hit(p, this); if (h) p.blocked = h; } return p; }
+  piece(id, grade, soft, n = this.n, wall = this.wall) { const p = super.piece(id, grade, soft, n, wall); if (!p.blocked) { const h = this.net.hit(p, this); if (h) p.blocked = h; } return p; }
   // Join the best thing in reach: a station throat first, then any joint of another line.
   connect(n = this.n) {
-    const h = this.head, T = this.terrain, one = (ref) => { const a = this.net.arrive(ref); let best = null; for (const B of a) { const c = makeConnect(h, B, T, this.train, this.razed(), n); if (!c) continue; if (c.why) { best ||= c; continue; } const w = this.net.hit(c, this, ref); if (w) { best ||= { why: w }; continue; } c.to = { ...ref, ...(B.lv === undefined ? {} : { lv: B.lv }) }; return c; } return best; };
+    const h = this.head, T = this.terrain, one = (ref) => { const a = this.net.arrive(ref); let best = null; for (const B of a) { const c = makeConnect(h, B, T, this.train, this.razed(), n, false, this.wall); if (!c) continue; if (c.why) { best ||= c; continue; } const w = this.net.hit(c, this, ref); if (w) { best ||= { why: w }; continue; } c.to = { ...ref, ...(B.lv === undefined ? {} : { lv: B.lv }) }; return c; } return best; };
     if (this.to) return one(this.to); let why = null, best = null, bs = 1e9;
     for (const ref of this.net.targets(this, h)) { const c = one(ref); if (!c) continue; if (c.why) { if (ref.st !== undefined) why ||= c; continue; } const s = c.len + (ref.open ? -400 : ref.st === undefined ? 90 : 0) + (isFinite(c.minR) ? 9000 / c.minR : 0); if (s < bs) { bs = s; best = c; } } return best || why;
   }
   add(p) { super.add(p); if (p.joins) { this.to = p.to; if (p.to.st !== undefined) this.net.level[p.to.st] = p.to.lv; } this.net.touch(); return p; }
   undo() { const p = this.pieces.pop(); if (p?.joins) this.to = null; this.net.touch(); return p; }
+  edges(k, wall) { const w = super.edges(k, wall); this.net.touch(); return w; }
   save() { return { id: this.id, from: this.from, to: this.to, p: this.serialize() }; }
   // Change the number of tracks from joint a to joint b (piece numbers a+1..b), keeping the route as it is.
   retrack(i0, i1, n) {
-    const out = this.pieces.slice(); let h = i0 ? this.pieces[i0 - 1].end : this.start; for (let i = i0; i <= i1; i++) { const o = out[i]; if (o.n === n) { h = o.end; continue; } let p; if (o.joins) { const B = this.net.arrive(this.to)[0]; p = makeConnect(h, B, this.terrain, this.train, this.razed(), n); if (p && !p.why) p.to = this.to; } else p = makePiece(o.def, h, o.G, this.terrain, this.train, 1.5, this.razed(), n);
+    const out = this.pieces.slice(); let h = i0 ? this.pieces[i0 - 1].end : this.start; for (let i = i0; i <= i1; i++) { const o = out[i]; if (o.n === n) { h = o.end; continue; } let p; if (o.joins) { const B = this.net.arrive(this.to)[0]; p = makeConnect(h, B, this.terrain, this.train, this.razed(o), n, false, o.wall); if (p && !p.why) p.to = this.to; } else p = makePiece(o.def, h, o.G, this.terrain, this.train, 1.5, this.razed(o), n, o.wall);
       const w = !p ? 'The joint moved' : p.why || p.blocked || this.net.hit(p, this, o.joins ? this.to : null); if (w) return w; out[i] = p; h = o.end; } this.pieces = out; this.net.touch(); return null;
   }
 }

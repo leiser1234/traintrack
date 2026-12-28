@@ -42,12 +42,12 @@ export class NetView {
   sync() {
     const g = this.net.graph(), keep = new Map(), all = []; for (const e of g.edges) {
       const k = this.key(e); let m = this.made.get(k); if (!m) {
-        const S = this.wide(e), walls = this.cavern(e, S), end = (a) => a.node.out[-a.side]?.some(([o, d]) => (d > 0 ? o.S[0] : o.S[o.S.length - 1]).w === TUNNEL) || a.node.out[a.side].length > 1, o = m = new THREE.Group(), hall = e.st !== undefined && this.net.kind(e.st) === TUNNEL; o.add(buildRails(S, { metro: true, mountain: false, halls: hall ? [[-1, e.len + 1]] : [], lanes: this.strands(e), openA: end(e.a), openB: end(e.b), walls }));
+        const S = this.wide(e), walls = this.cavern(e, S), end = (a) => a.node.out[-a.side]?.some(([o, d]) => (d > 0 ? o.S[0] : o.S[o.S.length - 1]).w === TUNNEL) || a.node.out[a.side].length > 1, o = m = new THREE.Group(), hall = e.st !== undefined && this.net.kind(e.st) === TUNNEL; o.add(buildRails(S, { metro: true, mountain: false, halls: hall ? [[-1, e.len + 1]] : [], land: this.w.terrain, lanes: this.strands(e), openA: end(e.a), openB: end(e.b), walls }));
         if (e.st !== undefined) { const st = this.net.stations[e.st]; if (!st.yard) { const path = this.path(S), d = e.len / 2; for (const c of [d]) { const p = buildStop(path, { d: c, from: c - STOP.length / 2, to: c + STOP.length / 2, w: S[0].w }, st.name, st.city ? -17 : -15); o.add(p); } } } squash(o); o.userData.S = S; this.group.add(o);
       } else this.made.delete(k); keep.set(k, m); if (e.st !== undefined && !this.net.stations[e.st].yard && !this.net.busyStation(e.st) && this.net.level[e.st] === null) m.visible = false; else { m.visible = true; all.push(...m.userData.S, { x: -999, z: -999, w: 9 }); }
     }
     for (const m of this.made.values()) { this.group.remove(m); disposeRails(m); } this.made = keep; for (const s of this.net.stations) if (!s.yard) { const p = this.net.port(s.i, 'b'); for (let d = 0; d <= 140; d += 10) all.push({ x: p.x - Math.cos(p.th) * d, z: p.z - Math.sin(p.th) * d, y: s.y, w: 7, h: 8 }); }
-    this.w.ground.carve(all.filter(q => q.w < 3)); this.w.scenery.clear(all.filter(q => q.w !== 9), this.net.razed()); this.lines(g);
+    this.w.ground.carve(all.filter(q => q.w !== 7), this.net.lines.flatMap(l => l.pieces.flatMap(p => (p.streets || []).map(c => ({ ...c, h: TRACKS.half(p.n) }))))); this.w.scenery.clear(all.filter(q => q.w === 7), this.net.razed(), this.w.ground.earth); this.lines(g);
   }
   path(S) { return { pts: S.map(q => ({ ...q, s: q.d })), from: 0, len: S[S.length - 1].d, at(s, o = {}) { s = clamp(s, 0, this.len); let i = 0; while (i < S.length - 2 && S[i + 1].d < s) i++; const a = S[i], b = S[i + 1], t = clamp((s - a.d) / (b.d - a.d || 1), 0, 1); for (const k of ['x', 'y', 'z', 'th', 'h', 'g']) o[k] = a[k] + (b[k] - a[k]) * t; o.w = a.w; o.k = a.k; o.s = s; return o; } }; }
   // ---- map lines: always the same width on screen, and visible through hills and streets ----

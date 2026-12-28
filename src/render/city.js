@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { GRID } from '../core/city.js';
 import { rng } from '../core/noise.js';
 import { Kit } from './kit.js';
-import { houseGeo } from './scenery.js'; import { DISTRICTS } from '../core/region.js';
+import { houseGeo } from './scenery.js';
 
 // Draws what src/core/city.js laid out. All walls share one material: windows, shopfronts and cornices are
 // worked out per pixel from the real size of each box, so thousands of buildings cost a few draw calls.
@@ -33,6 +32,13 @@ const WALL = { row: ['#a5553d', '#8d4a38', '#b9785a', '#c7b391', '#7f5445', '#9c
 const KIND = { shed: 0, row: 1, block: 2, tower: 3, plain: 4 };
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), COL = new THREE.Color(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
+// Trees that belong to the town plan: a row down the middle of every boulevard, and two rows round each station square.
+export function townTrees(t, r) {
+  const p = t.plan, out = [], put = (x, z, s) => { if (x < 9 || z < 9 || x > t.W - 9 || z > t.D - 9) return; const y = t.at(x, z); if (y > 3.4) out.push([x, y, z, r() * 6.28, s * (.85 + r() * .3), r()]); };
+  for (const q of p.roads) if (q.kind === 'grid' && q.hw > 12) { const [[ax, az], [bx, bz]] = q.pts, l = Math.hypot(bx - ax, bz - az), th = Math.atan2(bz - az, bx - ax), c = Math.cos(th), s = Math.sin(th); for (let d = 6; d < l - 5; d += 11) { const x = ax + c * d, z = az + s * d, o = q.hw + 3; if ([-3, 3].some(e => p.road(x - s * o + c * e, z + c * o + s * e) > 0 || p.road(x + s * o + c * e, z - c * o + s * e) > 0)) continue; put(x, z, .62); } }
+  for (const q of p.spec.squares) { if (q.yard || q.plain) continue; const c = Math.cos(q.th), s = Math.sin(q.th), at = (u, v) => [q.x + c * u - s * v, q.z + s * u + c * v]; for (const e of [1, -1]) for (let v = -q.hv + 12; v < q.hv - 27; v += 9.5) for (const u of [q.hu - 13, q.hu - 25]) put(...at(u * e, v), .8); for (let u = -q.hu + 34; u < q.hu - 30; u += 9.5) put(...at(u, -q.hv + 12), .8); }
+  return out;
+}
 export class City {
   constructor(t) {
     const g = this.group = new THREE.Group(), r = rng(t.seed * 5 + 9); this.t = t; this.of = new Map(); this.gone = new Set(); const tiles = new Map(), houses = [[], [], [], [], []], tanks = [];
@@ -70,20 +76,15 @@ export class City {
     for (const x of [-48, 48]) { k.box('iron', '#3f6b5d', 1.4, 1.4, 13, x, b.h + 22, 0); k.box('matte', '#8b8375', 7, 24, 17, x, b.h - 13, 0); } for (const x of [-b.hx + 4, b.hx - 4]) k.box('matte', '#8b8375', 10, 14, 13, x, b.h - 8, 0);
     const o = k.build(); o.position.set(b.x, b.y, b.z); o.rotation.y = -b.th; return o;
   }
+  // Parked along the kerb of every street on the plan, never on a crossing.
   cars(r) {
-    if (this.t.region) return this.traffic(r); const t = this.t, { x: ox, z: oz, c, s } = t.origin, k = new Kit(), C = GRID.city, U = GRID.suburb; k.box('paint', '#ffffff', 2.5, .62, 1.15, 0, .55, 0); k.box('glass', '#1b2329', 1.35, .5, 1.02, -.1, 1.05, 0); for (const x of [-.8, .8]) k.cz('matte', '#151515', .27, 1.2, x, .27, 0, 9);
-    const spots = [], put = (u, v, a) => { const x = ox + u * c - v * s, z = oz + u * s + v * c; if (x < 20 || z < 20 || x > t.W - 20 || z > t.D - 20) return; const y = t.at(x, z); if (y < 4) return; const q = t.zone[Math.round(z / 4) * t.nx + Math.round(x / 4)]; spots.push([x, y, z, a - t.A.th, q]); };
-    for (let i = 0; i < 2600; i++) { const city = r() > .3, G = city ? C : U, u = (r() - 1) * 2500 + 150, j = Math.floor(r() * 24) - 12, half = city && ((j % 3) + 3) % 3 === 0 ? C.boulevard : G.half, along = r() > .35, side = r() > .5 ? 1 : -1; if (along) put(u, j * G.V + side * (half - 1.4) - (city ? 0 : U.bend * Math.sin(u / U.wave)), side > 0 ? 0 : Math.PI); else put(Math.round(u / G.U) * G.U + side * (G.half - 1.4), (r() - .5) * 1500, side > 0 ? Math.PI / 2 : -Math.PI / 2); const L = spots[spots.length - 1]; if (L && (city ? L[4] !== 2 : L[4] !== 1)) spots.pop(); }
-    this.parked = []; const paint = ['#b3261c', '#e8e6e0', '#22262a', '#3b5f8a', '#c9a13b', '#6f777c', '#2f5a4c', '#d8d3c4']; for (const m of k.build().children) { const im = new THREE.InstancedMesh(m.geometry, m.material, spots.length), body = m.material.clearcoat > 0; spots.forEach(([x, y, z, a], j) => { const q = M.clone().compose(P.set(x, y + .05, z), Q.setFromEuler(E.set(0, a, 0)), S.set(1, 1, 1)); im.setMatrixAt(j, q); if (body) im.setColorAt(j, COL.set(paint[Math.floor(r() * 8)])); this.parked.push({ im, j, x, z, m: q, off: false }); }); im.castShadow = true; im.receiveShadow = true; this.group.add(im); }
-  }
-  traffic(r) {
-    const t = this.t, C = GRID.city, U = GRID.suburb, spots = []; for (let i = 0; i < 30000 && spots.length < 3600; i++) {
-      const x = 20 + r() * (t.W - 40), z = 20 + r() * (t.D - 40), kk = Math.round(z / t.cell) * t.nx + Math.round(x / t.cell), q = t.zone[kk]; if (q !== 1 && q !== 2) continue; if (q === 1 && r() > .25) continue; const d = DISTRICTS[t.area[kk]], c = Math.cos(d.a), s = Math.sin(d.a), G = q === 2 ? C : U; let u = (x - d.o[0]) * c + (z - d.o[1]) * s, v = -(x - d.o[0]) * s + (z - d.o[1]) * c, a; const side = r() > .5 ? 1 : -1;
-      if (r() > .35) { const j = Math.round(v / G.V), half = q === 2 && ((j % 3) + 3) % 3 === 0 ? C.boulevard : G.half; v = j * G.V + side * (half - 1.4) - (q === 2 ? 0 : U.bend * Math.sin(u / U.wave)); a = side > 0 ? 0 : Math.PI; } else { u = Math.round(u / G.U) * G.U + side * (G.half - 1.4); a = side > 0 ? Math.PI / 2 : -Math.PI / 2; }
-      const X = d.o[0] + u * c - v * s, Z = d.o[1] + u * s + v * c; if (X < 9 || Z < 9 || X > t.W - 9 || Z > t.D - 9 || t.nearStation(X, Z) < 16) continue; const y = t.at(X, Z); if (y > 3.5) spots.push([X, y, Z, a - d.a]);
-    }
-    const k = new Kit(); k.box('paint', '#ffffff', 2.5, .62, 1.15, 0, .55, 0); k.box('glass', '#1b2329', 1.35, .5, 1.02, -.1, 1.05, 0); for (const x of [-.8, .8]) k.cz('matte', '#151515', .27, 1.2, x, .27, 0, 9); this.parked = []; const paint = ['#b3261c', '#e8e6e0', '#22262a', '#3b5f8a', '#e0b32a', '#6f777c', '#2f5a4c', '#e0b32a'], T = new Map(); for (const q of spots) { const n = `${q[0] / 700 | 0},${q[2] / 700 | 0}`; if (!T.has(n)) T.set(n, []); T.get(n).push(q); }
-    for (const l of T.values()) for (const m of k.build().children) { const im = new THREE.InstancedMesh(m.geometry, m.material, l.length), body = m.material.clearcoat > 0; l.forEach(([x, y, z, a], j) => { const q = M.clone().compose(P.set(x, y + .05, z), Q.setFromEuler(E.set(0, a, 0)), S.set(1, 1, 1)); im.setMatrixAt(j, q); if (body) im.setColorAt(j, COL.set(paint[Math.floor(r() * 8)])); this.parked.push({ im, j, x, z, m: q, off: false }); }); im.receiveShadow = true; im.computeBoundingSphere(); this.group.add(im); }
+    const t = this.t, p = t.plan, spots = [], max = t.region ? 5200 : 2400; for (const road of p.roads) for (const side of [1, -1]) {
+      let run = 0, next = r() * 30; for (let i = 1; i < road.pts.length; i++) { const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i], l = Math.hypot(bx - ax, bz - az), th = Math.atan2(bz - az, bx - ax); while (next <= run + l) {
+        const f = (next - run) / l, o = (road.hw - 1.45) * side, x = ax + (bx - ax) * f - Math.sin(th) * o, z = az + (bz - az) * f + Math.cos(th) * o, k = p.kindAt(ax + (bx - ax) * f - Math.sin(th) * (road.hw + 5) * side, az + (bz - az) * f + Math.cos(th) * (road.hw + 5) * side); next += k === 2 ? 5 + r() * (t.region ? 46 : 30) : k === 1 ? 14 + r() * (t.region ? 170 : 70) : 1e9; if (k !== 2 && k !== 1) { next = run + l + r() * 30; break; }
+        if (x < 9 || z < 9 || x > t.W - 9 || z > t.D - 9 || Math.abs(p.road(x, z) - 1.45) > .35 || Math.abs(p.road(x + Math.cos(th) * 7, z + Math.sin(th) * 7) - 1.45) > .5 || Math.abs(p.road(x - Math.cos(th) * 7, z - Math.sin(th) * 7) - 1.45) > .5) continue; const y = t.at(x, z); if (y > 3.4) spots.push([x, y, z, -th + (side > 0 ? 0 : Math.PI)]); } run += l; } }
+    while (spots.length > max) { spots[Math.floor(r() * spots.length)] = spots[spots.length - 1]; spots.pop(); }
+    const k = new Kit(); k.box('paint', '#ffffff', 2.5, .62, 1.15, 0, .55, 0); k.box('glass', '#1b2329', 1.35, .5, 1.02, -.1, 1.05, 0); for (const x of [-.8, .8]) k.cz('matte', '#151515', .27, 1.2, x, .27, 0, 9); this.parked = []; const paint = ['#b3261c', '#e8e6e0', '#22262a', '#3b5f8a', '#e0b32a', '#6f777c', '#2f5a4c', '#d8d3c4'], T = new Map(); for (const q of spots) { const n = `${q[0] / 600 | 0},${q[2] / 600 | 0}`; if (!T.has(n)) T.set(n, []); T.get(n).push(q); }
+    for (const l of T.values()) for (const m of k.build().children) { const im = new THREE.InstancedMesh(m.geometry, m.material, l.length), body = m.material.clearcoat > 0; l.forEach(([x, y, z, a], j) => { const q = M.clone().compose(P.set(x, y + .05, z), Q.setFromEuler(E.set(0, a, 0)), S.set(1, 1, 1)); im.setMatrixAt(j, q); if (body) im.setColorAt(j, COL.set(paint[Math.floor(r() * 8)])); this.parked.push({ im, j, x, z, m: q, off: false }); }); im.castShadow = !t.region; im.receiveShadow = true; im.computeBoundingSphere(); this.group.add(im); }
   }
   clear(ids) {                                                    // take down what the line runs through; put it back if the line moves
     const now = ids || new Set(), hit = new Set(), set = (id, off) => { for (const [im, j, m] of this.of.get(id) || []) { im.setMatrixAt(j, off ? ZERO : m); hit.add(im); } };

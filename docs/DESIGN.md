@@ -77,6 +77,22 @@ The world is a relief model: 1 unit = 10 m across and 4 m up, so hills look 2.5�
 
 **New random map** draws from 91 seeds the surveyor (`planner.js`) has solved with the same nine pieces. Budgets are 1.2× its cost, and time limits 1.1× its time.
 
+### Banks and walls
+| | Banks | Walls |
+|---|---|---|
+| Looks like | Grass slopes, wider the deeper you go | A narrow stone-lined passage with railings |
+| Cost | Cheap earthwork | About $1.2M more per km for every 4 m of height or depth |
+| Clears | More houses and trees | Little beyond the track itself |
+| Where | Anywhere outside town blocks | Anywhere. Required in town blocks, quays and town parks, and beside streets |
+
+- One button in the tray sets the choice for the next pieces. At a joint, "Use walls" or "Use banks" changes the two pieces that meet there. The rails do not move.
+- Streets the line crosses get gates, a road bridge, a rail bridge or a closed end, whichever suits the height.
+
+### Town plans
+- Streets always lead somewhere. Districts end at a road, parks have a road round them, and towns are joined by country roads.
+- Every station stands in its own square, in line with the streets around it.
+- A new real-world map needs shorelines, district outlines with a street angle, parks and stations. `plan.js` does the rest.
+
 ## The local and its stops
 Runs in Willow Valley (3 stops) and Harbor City (4 stops).
 - Each stop has a ring, 550 m in reach. The line serves it when a platform fits inside: 620 m long, no steeper than 1.5%, no curve tighter than the broad piece, not across a tunnel mouth, and with no tower beside it.

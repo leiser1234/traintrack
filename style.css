@@ -94,3 +94,10 @@ h1, h2, h3, .sign { font-family: 'Barlow Condensed', sans-serif; font-weight: 70
 @media (max-width: 700px) { .slot { flex-wrap: wrap; } .slot > div { flex: 1 1 100%; } }
 @media (max-height: 560px) { #side { gap: 4px; } #side .btn { min-height: 38px; height: 38px; } }
 #tray > .sq { flex: none; } @media (max-width: 700px) { .town #prof, .town #side { bottom: calc(206px + var(--sb)); } }
+
+/* banks or walls */
+#edge { height: auto; min-width: 74px; padding: 4px 9px; display: grid; justify-items: center; align-content: center; gap: 1px; font-size: 15px; line-height: 1; } #edge svg { width: 26px; height: 22px; } #edge small { font: 500 11px/1 'Barlow'; color: var(--soft); white-space: nowrap; } #edge.on { box-shadow: inset 0 0 0 2px var(--cream); }
+@media (max-height: 560px) { #edge { min-width: 58px; padding: 2px 6px; } #edge small { display: none; } } @media (max-width: 1180px) { #edge { min-width: 56px; padding: 4px 6px; } #edge small { display: none; } }
+@media (max-height: 560px) { #edge { min-width: 46px; } .net #edge span { display: none; } .net #edge { min-width: 40px; padding: 2px 5px; } #grade .val span { white-space: nowrap; } .net #grade .val { width: 64px; } .net #prof.big { bottom: calc(118px + var(--sb)); } }
+@media (max-height: 560px) { .net #tray { gap: 4px; } .net #tray > div { padding: 3px; } .net #grade .btn { padding: 0 6px; } .net #lanes .btn { width: 27px; } }
+@media (max-width: 700px) { .net #prof.big { bottom: calc(322px + var(--sb)); } }

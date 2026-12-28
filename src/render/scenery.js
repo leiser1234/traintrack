@@ -3,8 +3,7 @@ import { WORLD, ENVS } from '../core/config.js';
 import { rng, smooth } from '../core/noise.js';
 import { segDist } from '../core/terrain.js';
 import { Kit, lettering } from './kit.js';
-import { City } from './city.js'; import { buildTerminal } from './terminal.js';
-import { GRID } from '../core/city.js';
+import { City, townTrees } from './city.js'; import { buildTerminal } from './terminal.js';
 
 const tmp = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
 export function treeGeo(kind) {
@@ -39,7 +38,7 @@ export class Scenery {
     this.group = new THREE.Group(); this.t = terrain; const { A, B, N } = terrain, r = rng(terrain.seed * 7 + 5), mtn = terrain.look === 'mountain', urban = !!terrain.zone, r2 = rng(terrain.seed * 3 + 11), names = ENVS[terrain.env];
     const end = (s, d) => [s.x + Math.cos(s.th) * WORLD.STUB * d, s.z + Math.sin(s.th) * WORLD.STUB * d], EA = end(A, -1), EB = end(B, 1);
     const nearTown = (x, z) => Math.min(segDist(x, z, A.x, A.z, ...EA), segDist(x, z, B.x, B.z, ...EB));
-    if (B.levels) { const g = buildTerminal(names.to), c = Math.cos(B.th), i = Math.sin(B.th), u = 112, w = 30; g.position.set(B.x + c * u + i * w, terrain.at(B.x + c * u + i * w, B.z + i * u - c * w) + .2, B.z + i * u - c * w); g.rotation.y = -B.th; this.group.add(g); }
+    if (B.levels) { const g = buildTerminal(names.to), c = Math.cos(B.th), i = Math.sin(B.th), u = 112, w = 34; g.position.set(B.x + c * u + i * w, terrain.at(B.x + c * u + i * w, B.z + i * u - c * w) + .2, B.z + i * u - c * w); g.rotation.y = -B.th; this.group.add(g); }
     for (const [s, d, n] of B.levels ? [[A, -1, names.from]] : [[A, -1, names.from], [B, 1, names.to]]) { const g = station(n, d, fast); g.position.set(s.x, s.y, s.z); g.rotation.y = -s.th; if (d > 0) { const o = new THREE.Group(); o.position.set(s.x + Math.cos(s.th) * 128, s.y, s.z + Math.sin(s.th) * 128); o.rotation.y = -s.th; g.position.set(0, 0, 0); g.rotation.y = 0; o.add(g); this.group.add(o); } else this.group.add(g); }
     // houses gather round each station
     const lots = [[], [], [], [], []]; this.lots = [];
@@ -56,21 +55,21 @@ export class Scenery {
     // one church per town
     if (!urban) for (const [s, d] of [[A, -1], [B, 1]]) { const u = 105 * d, w = 42, x = s.x + Math.cos(s.th) * u - Math.sin(s.th) * w, z = s.z + Math.sin(s.th) * u + Math.cos(s.th) * w; if (this.lots.some(l => Math.hypot(l[0] - x, l[1] - z) < 9)) continue; const k = new Kit(); k.box('matte', '#cfc6b2', 11, 5, 5.6, 0, 2.2, 0); const sh = new THREE.Shape(); sh.moveTo(-3.2, 0); sh.lineTo(0, 3.6); sh.lineTo(3.2, 0); sh.closePath(); k.extrude('matte', '#4b5256', sh, 11.6, -5.8, 4.7, 0, 0, Math.PI / 2, 0); k.box('matte', '#cfc6b2', 3.4, 10, 3.4, -6.6, 4.7, 0); k.cy('matte', '#4b5256', 2.4, 6.5, -6.6, 12.8, 0, 4, 0); const c = k.build(); c.position.set(x, terrain.at(x, z), z); c.rotation.y = -s.th; this.group.add(c); }
     // woods, in map tiles so off-screen trees cost nothing
-    const tiles = new Map(), want = Math.round((mtn ? 4200 : 2900) * Math.min(1.7, terrain.W / 1760)), o = terrain.origin, zoneAt = (x, z) => terrain.zone[Math.round(z / 4) * terrain.nx + Math.round(x / 4)];
+    const tiles = new Map(), want = Math.round((mtn ? 4200 : 2900) * Math.min(1.7, terrain.W / 1760));
     for (let i = 0, n = 0; i < want * 9 && n < want; i++) {
       const x = 8 + r() * (terrain.W - 16), z = 8 + r() * (terrain.D - 16), y = terrain.at(x, z); if (y < 2.6 || nearTown(x, z) < 20 || this.lots.some(l => Math.abs(l[0] - x) < 6 && Math.abs(l[1] - z) < 6)) continue;
       const s = Math.hypot(terrain.at(x + 4, z) - y, terrain.at(x, z + 4) - y) / 4, wood = N.fbm(x / 130 + 40, z / 130, 3); let p = smooth(-.02, .3, wood) + .035;
       if (mtn) p = smooth(-.25, .2, wood) * smooth(125, 88, y) * smooth(1.0, .62, s) + .02 * smooth(130, 90, y); else p += smooth(.12, .3, s) * .35; if (urban) {                                                // garden and street trees, and proper parks
-        const k = zoneAt(x, z); if (terrain.building(x, z)) continue; const u = (x - o.x) * o.c + (z - o.z) * o.s, w = -(x - o.x) * o.s + (z - o.z) * o.c, near = (a, m) => Math.abs(((a % m) + m * 1.5) % m - m / 2);
-        if (k === 1) { if (near(u, GRID.suburb.U) < 6.5 || near(w + GRID.suburb.bend * Math.sin(u / GRID.suburb.wave), GRID.suburb.V) < 6.5) continue; p = .3; } else if (k === 2) { const j = Math.round(w / GRID.city.V), dv = Math.abs(w - j * GRID.city.V), big = ((j % 3) + 3) % 3 === 0; if (near(u, GRID.city.U) < 9) continue; p = big && dv < 1.5 ? 1 : big && dv > 16.6 && dv < 18.6 ? .5 : 0; } else if (k === 3) p = .75; else if (x > terrain.river(z)) p = 0;
+        const k = terrain.plan.kindAt(x, z), rd = terrain.plan.road(x, z); if (terrain.building(x, z) || rd > -2.6 || k === 5 || k === 6) continue; if (k === 1) p = .3; else if (k === 2) p = rd < -14 ? .5 : 0; else if (k === 3) p = .75; else if (k === 4) p = .1; else if (x > terrain.river(z)) p = .02;
       }
       if (r() > p) continue; n++;
       const kind = mtn ? (r() > .04 ? 'pine' : 'rock') : r() > .16 ? 'oak' : 'pine', key = `${kind},${x / 220 | 0},${z / 220 | 0}`; let T = tiles.get(key); if (!T) tiles.set(key, T = { kind, l: [] }); T.l.push([x, y, z, r() * 6.28, (kind === 'rock' ? .8 + r() * 2 : .75 + r() * .75), r()]);
     }
+    if (urban) for (const q of townTrees(terrain, r)) { const key = `oak,${q[0] / 220 | 0},${q[2] / 220 | 0}`; let T = tiles.get(key); if (!T) tiles.set(key, T = { kind: 'oak', l: [] }); T.l.push(q); }
     const geo = {}; for (const { kind, l } of tiles.values()) { const im = new THREE.InstancedMesh(geo[kind] ||= treeGeo(kind), treeMat, l.length); l.forEach(([x, y, z, a, s, c], j) => { im.setMatrixAt(j, tmp.compose(v.set(x, y - .25, z), q.setFromEuler(e.set(0, a, 0)), sc.set(s, s * (.85 + c * .35), s))); im.setColorAt(j, col.setRGB(.8 + c * .45, .82 + c * .3, .75 + c * .3)); this.trees.push({ im, j, x, z, m: tmp.clone(), off: false }); }); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); this.group.add(im); }
   }
-  clear(samples, razed) { if (this.city) this.city.clear(razed);                                              // fell trees along the line, regrow when track is lifted
-    const G = new Set(), k = (x, z) => ((x / 8) | 0) * 1000 + ((z / 8) | 0); for (const s of samples) if (s.w !== 2) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) G.add(k(s.x + a * 8, s.z + b * 8)); const zero = tmp.makeScale(0, 0, 0).clone(), hit = new Set();
-    for (const t of this.city ? [...this.trees, ...this.city.parked] : this.trees) { const off = G.has(k(t.x, t.z)); if (off !== t.off) { t.off = off; t.im.setMatrixAt(t.j, off ? zero : t.m); hit.add(t.im); } } for (const im of hit) im.instanceMatrix.needsUpdate = true;
+  clear(extra, razed, earth) {                                   // take away what stands on the line or its banks; put it back if the line moves
+    if (this.city) this.city.clear(razed); const zero = tmp.makeScale(0, 0, 0).clone(), hit = new Set(), near = new Set(), k = (x, z) => ((x / 8) | 0) * 1000 + ((z / 8) | 0); for (const s of extra) if (s.w !== 2) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) near.add(k(s.x + a * 8, s.z + b * 8));
+    for (const t of this.city ? [...this.trees, ...this.city.parked] : this.trees) { const off = earth.covers(t.x, t.z) || near.has(k(t.x, t.z)); if (off !== t.off) { t.off = off; t.im.setMatrixAt(t.j, off ? zero : t.m); hit.add(t.im); } } for (const im of hit) im.instanceMatrix.needsUpdate = true;
   }
 }

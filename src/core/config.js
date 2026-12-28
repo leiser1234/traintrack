@@ -41,7 +41,10 @@ export const BUILD = {
   CONNECT_RANGE: 330,
 };
 // $ millions per world unit (10 m)
-export const COST = { ground: 0.03, earth: 0.0012, bridge: 0.12, bridgeH: 0.003, tunnel: 0.30, street: 0.45, stop: [2, 5, 9] };   // street: extra for a ramp through city streets
+export const COST = { ground: 0.03, earth: 0.0012, bridge: 0.12, bridgeH: 0.003, tunnel: 0.30, street: 0.45, wall: 0.012, stop: [2, 5, 9] };   // street: extra for a ramp through city streets. wall: retaining walls, per unit of height
+// The shape of the ground beside the track. bed: half width of a banked roadbed. wall: from the middle to a retaining wall.
+// cut, fill: how steep the banks stand (height per unit across). reach: widest bank before a low wall ends it.
+export const EARTH = { bed: 4.2, ditch: 1.2, wall: 5.0, thick: .7, cut: 1.35, fill: 1.0, rock: 2.3, reach: 24, under: 3.2, over: -3.6, level: -.8 };
 
 // Local stops. reach: how near the line must pass. length: platform. grade, minR: how level and straight it must be. halt: seconds.
 export const STOP = { reach: 55, length: 62, width: 5.6, grade: 1.5, minR: 440, halt: 30 };

@@ -8,6 +8,7 @@ const store = {
 const modern = (old) => {                                // bring progress from an older version up to date
   if (!old.v || old.v < 2) { delete old.stars; delete old.tracks; delete old.budgets; delete old.seeds; old.v = 2; }   // the maps changed size in version 0.2
   if (old.v === 2) { for (const k of ['tracks', 'stars', 'budgets']) for (const id in old[k] || {}) if (id.startsWith('city-')) delete old[k][id]; old.v = 3; }      // 0.4: city lines must run above or below the street
+  if (old.v === 3) { for (const k of ['tracks', 'stars', 'budgets']) for (const id in old[k] || {}) if (id.startsWith('city-')) delete old[k][id]; if (old.net) old.net = { ...old.net, track: null, stars: [] }; old.v = 4; }      // 0.5: Harbor City and New York have new streets, and some stations moved. Opened stages stay open.
   return { stars: {}, tracks: {}, consist: {}, budgets: {}, seen: {}, sound: true, seeds: {}, ...old };
 };
 export const DEFAULTS = {

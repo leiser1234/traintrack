@@ -32,3 +32,8 @@ If it is slow, in this order: tree counts in `scenery.js`, shadow map 2048 to 10
 ## Added in 0.4
 - Saved games use `localStorage` (`src/core/save.js`). "Save to a file" uses a browser download and "Open a file" a file picker: a WebView needs a download listener and `onShowFileChooser` for those two buttons.
 - The New York map takes about 1.5 s to build on a desktop. Expect longer on the phone; it sits behind the "Drawing the coastline" screen.
+
+## Added in 0.5
+- Towns are planned when the map loads (`src/core/plan.js`). See the load times in the build log, and expect several times longer on the phone.
+- The opening cut for the railway is a render target with one red channel and MAX blending. That is standard WebGL2, so any phone with a current WebView has it.
+- The street picture is 2,701 × 1,651 dots for New York, well under the usual 4,096 limit.

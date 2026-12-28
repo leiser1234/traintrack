@@ -5,6 +5,8 @@ export class Rig {
   go(o, snap) { if (o.t) this.g.t.copy(o.t); for (const k of ['yaw', 'pitch', 'dist']) if (o[k] !== undefined) this.g[k] = o[k]; if (o.yaw !== undefined) { while (this.g.yaw - this.yaw > Math.PI) this.yaw += 2 * Math.PI; while (this.g.yaw - this.yaw < -Math.PI) this.yaw -= 2 * Math.PI; } if (snap) { this.t.copy(this.g.t); this.yaw = this.g.yaw; this.pitch = this.g.pitch; this.dist = this.g.dist; } }
   spin(dx, dy) { this.g.yaw += dx * .005; this.g.pitch = Math.min(1.5, Math.max(this.pmin, this.g.pitch + dy * .004)); }
   pan(dx, dy, h) { const k = 2 * Math.tan(this.cam.fov * Math.PI / 360) * this.dist / h, c = Math.cos(this.yaw), s = Math.sin(this.yaw), f = dy * k / Math.max(.35, Math.sin(this.pitch)), r = -dx * k; this.g.t.x += c * f - s * r; this.g.t.z += s * f + c * r; }
+  // Stand still. Only if p is off the screen, slide over to it: no turning, no zoom, and far enough that the next few steps need no move.
+  glance(p) { this.go({ t: this.t.clone(), yaw: this.yaw, pitch: this.pitch, dist: this.dist }); this.cam.updateMatrixWorld(); const v = p.clone().project(this.cam); if (v.z < 1 && Math.abs(v.x) < .84 && v.y > -.68 && v.y < .76) return; const k = this.dist * .24; this.g.t.set(p.x - Math.cos(this.yaw) * k, p.y, p.z - Math.sin(this.yaw) * k); }
   zoom(f) { this.g.dist = Math.min(this.max, Math.max(this.min, this.g.dist * f)); }
   tick(dt, stiff = 7) {
     const k = 1 - Math.exp(-dt * stiff), g = this.g; this.t.lerp(g.t, k); this.yaw += (g.yaw - this.yaw) * k; this.pitch += (g.pitch - this.pitch) * k; this.dist += (g.dist - this.dist) * k;
