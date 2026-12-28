@@ -86,7 +86,7 @@ export class Net {
   stretch(line, i) { let a = i, b = i; while (a > 0 && !this.held(line, a - 1)) a--; while (b < line.pieces.length - 1 && !this.held(line, b)) b++; return [a, b]; }
   save() { return { v: 1, level: this.level, next: this.next, lines: this.lines.map(l => l.save()) }; }
   load(d) {
-    this.clear(); if (!d?.lines) return; this.level = d.level.slice(); this.next = d.next; let left = d.lines.slice(), joins = [];
+    this.clear(); if (!d?.lines) return; this.level = this.level.map((v, i) => d.level[i] === undefined ? v : d.level[i]); this.next = d.next; let left = d.lines.slice(), joins = [];
     while (left.length) { const go = left.filter(q => q.from.line === undefined || (this.line(q.from.line)?.pieces.length > q.from.k)); if (!go.length) break; for (const q of go) { const l = new Line(this, q.id, q.from); this.lines.push(l); const P = q.p.filter(p => p[0] !== 'join'); Track.prototype.restore.call(l, P); this.touch(); if (q.to && l.pieces.length === P.length) joins.push([l, q.to, q.p[q.p.length - 1][2]]); } left = left.filter(q => !go.includes(q)); }
     for (const [l, to, n] of joins) { if (to.line !== undefined && !this.line(to.line)?.pieces[to.k]) continue; l.to = to; const c = l.connect(n); if (c && !c.why) l.pieces.push(c); else l.to = null; this.touch(); }
   }

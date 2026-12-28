@@ -44,7 +44,7 @@ export function townTrees(t, r, square) {
 let PARTS, PLAIN, CAR; const shared = (l) => { for (const m of l) m.geometry.userData.shared = true; return l; };
 const houseParts = () => PARTS ||= [0, 1, 2, 3, 4].map(i => shared(houseGeo(i).build().children.slice()));
 const plainHouse = () => { if (PLAIN) return PLAIN; const k = new Kit(), s = new THREE.Shape(); k.box('matte', '#ffffff', 1, .56, 1, 0, .28, 0); s.moveTo(-.55, 0); s.lineTo(0, .42); s.lineTo(.55, 0); s.closePath(); k.extrude('matte', '#77615a', s, 1.08, -.54, .56, 0, 0, Math.PI / 2, 0); return PLAIN = shared(k.build().children.slice())[0]; };
-const carParts = () => { if (CAR) return CAR; const k = new Kit(); k.box('paint', '#ffffff', 2.5, .62, 1.15, 0, .55, 0); k.box('glass', '#1b2329', 1.35, .5, 1.02, -.1, 1.05, 0); for (const x of [-.8, .8]) k.cz('matte', '#151515', .27, 1.2, x, .27, 0, 9); return CAR = shared(k.build().children.slice()); };
+export const carParts = () => { if (CAR) return CAR; const k = new Kit(); k.box('paint', '#ffffff', 2.5, .62, 1.15, 0, .55, 0); k.box('glass', '#1b2329', 1.35, .5, 1.02, -.1, 1.05, 0); for (const x of [-.8, .8]) k.cz('matte', '#151515', .27, 1.2, x, .27, 0, 9); return CAR = shared(k.build().children.slice()); };
 
 export class City {
   // tile: only the buildings of one tile of a large map. far: only the tall ones, for the skyline.

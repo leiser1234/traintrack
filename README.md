@@ -13,11 +13,14 @@ Lay a railway from town to town across 3D land, build the train, then see if it 
 | Try a piece | Point at a glowing end, or Left / Right | Tap a glowing end |
 | Lay it | Click, or Space | Tap it again, or Lay |
 | Slope up or down | Up / Down | ▲ ▼ |
-| Follow the land / hold level | G / B | Fit / Level |
+| Ground, elevated or tunnel | G / V / T | The three buttons in the tray |
+| Hold level | B | Level |
 | Banks or retaining walls | W | Banks / Walls button |
 | Lift last piece | Z | Undo arrow |
 | Move, turn, zoom the view | Drag, right-drag, wheel | One finger, two fingers |
 | Zoom | Slider on the left | Slider on the left |
+| Turn and tilt the view | Drag the cube above the slider, or click it for an eighth turn | The same |
+| Go to a station from high up | Click the station: the view centres on it, then zoom in | The same |
 | How fast pinch and wheel zoom | Menu, Settings | Menu, Settings |
 | Lay from the other station (the two ends can meet anywhere) | X | ⇄ button |
 | End of track / whole map | F / O | Buttons on the right |
@@ -27,22 +30,30 @@ Lay a railway from town to town across 3D land, build the train, then see if it 
 
 The light bulb asks the surveyor for the next piece on a working route.
 
-**In a city** the line runs over the street or under it. Press Over or Under, then lay. Ramps through town blocks always get retaining walls. Elsewhere you choose: sloping banks are cheap but wide, walls are narrow but cost more.
+**To start a tunnel**, press Tunnel, then lay. The line goes down a ramp, and signs show where the tunnel starts and ends. Press Ground to come up again.
+
+**When a line is finished** you can also run any other kind of train on it, just for the ride. Stars count only with the contract's own train.
+
+**In a city** the line runs over the street or under it. Press Elevated or Tunnel, then lay. Ramps through town blocks always get retaining walls. Elsewhere you choose: sloping banks are cheap but wide, walls are narrow but cost more.
 
 ## The New York network
 
-One railway from Newark to Stamford, in four stages. Every stage uses the track you already have. The map is 60 km across, drawn from the real shorelines, with trains, houses and blocks close to true size.
+One railway from Newark to Stamford and out to Port Washington, in six stages. The seventh, **Free building**, is always open: all of New York and Long Island with no budget and no goals. Every stage uses the track you already have. The map is 60 km across, drawn from the real shorelines, with trains, houses and blocks close to true size.
 
 - **Gateways** are the real tunnels and bridges: the Uptown Tubes, North River and East River tunnels, and the Dock, Hackensack, Portal, Hell Gate, Harlem River and Pelham Bay bridges. A service has to link up with the ones on its way, the same as with stations.
-- **Under a river:** press Under. The line starts down in time for a deep station or shaft ahead. From 7 m below the water it may cross any river, anywhere. The label on each piece says how far there is to go.
+- **Under a river:** press Tunnel. The line starts down in time for a deep station or shaft ahead. From 7 m below the water it may cross any river, anywhere. The label on each piece says how far there is to go.
 - **Length** (1×, 2×, 4×, 8×) makes every piece longer, and every curve as much wider.
 - Penn Station, Grand Central and Harlem lie below the street, and track in Manhattan runs above or below the street, never in it.
 
 - Tap a green dot at a station to start a line. Lay one, two or three tracks side by side.
 - Tap a white joint to branch off, change its height, or change the number of tracks on that stretch.
-- You can start at either station, or at both and meet in the middle.
+- You can start at either end of any station, or at both and meet in the middle.
 - The light bulb lays a whole stretch for you.
-- Timetable sets trains an hour, cars and the first departure. Then start the day and watch, follow a train, or skip to the result.
+- **Trains** decides what runs. Each line there sends that many trains an hour from both ends. Change the type of train, the number of cars and the first departure. **Add a train run** sends trains of any type between any two joined stations, on the tracks you already have.
+- Six types of train: local, high speed, steam passenger, diesel passenger, container freight, steam freight.
+- While the day runs, **Add a train** sends one more. − and + make time run slower or faster. A train that has to wait shows how long it still has to wait.
+- Then start the day and watch, follow a train, or skip to the result.
+- Yankee Stadium, Citi Field and MetLife Stadium stand at their real places, each with a station. So does LaGuardia, with planes landing, taxiing and taking off. Track may pass under the airfield, not over it.
 - Stars: every service runs; all goals met with trains under 4 minutes late on average; built within budget.
 
 ## Open Country

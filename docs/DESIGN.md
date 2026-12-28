@@ -108,8 +108,10 @@ Runs in Willow Valley (3 stops) and Harbor City (4 stops).
 ## Tunnels and the camera
 Entering a tunnel switches to the cab. Coming out returns to the view you had, as soon as the hill no longer hides the train. Changing camera inside the tunnel cancels that and keeps your choice.
 
+From inside a tunnel the land is not drawn at all, except through the way out ahead (`holeAt` in `core/track.js`, `World.draw`). So nothing above can hang down into the bore.
+
 ## The New York network
-Four stages on one shared railway (`src/core/services.js`): Newark Local, Bronx Local, Shore Line, Harbor Freight. Goals are places or tonnes an hour, both ways together. The opening timetable is set below the goals, so the player has to run more trains, and that is what makes single track fail.
+Six stages on one shared railway (`src/core/services.js`): Newark Local, Bronx Local, Northeast Corridor, Harbor Freight, Port Washington Line, then Yankee Stadium and the Meadowlands together. A seventh stage, Free building, has no goals and is always open. Goals are places or tonnes an hour, both ways together. The opening timetable is set below the goals, so the player has to run more trains, and that is what makes single track fail.
 
 | Tracks | Who uses what | Cost |
 |---|---|---|
@@ -118,6 +120,17 @@ Four stages on one shared railway (`src/core/services.js`): Newark Local, Bronx 
 | 3 | Passenger trains outside, freight in the middle, either way | ×2.1 |
 
 A rush hour is 60 counted minutes after a warm-up. "Late" is compared with the same trip on an empty railway.
+
+### Who decides what runs
+- The player does, in the Trains window. A service is a list of stops, a type of train, trains an hour, cars and a first departure. The game only supplies the opening numbers.
+- The player's own runs (`src/trains.js`) go between any two stations that a train can reach without turning round. They share the track and the signals but do not count towards stars. They are saved with the network.
+- The types are in `src/core/fleet.js`. A goal service keeps carrying people, or goods. Every train fits a 140-unit platform track.
+- The countdown of a waiting train is not a guess: `Sim.ahead()` runs the same railway ahead until that train moves, then puts everything back.
+
+### Stadiums and the airport
+- `arenas` and `field` in `src/core/region.js` hold the places. LaGuardia is laid out in the frame of runway 4/22 and joined to the shore field, so the ends of its runways reach into the bay.
+- `terrain.keep()` marks ground that takes tunnels only.
+- Six planes fly a fixed round (`render/places.js`): in over the bay, land, taxi, wait at the gate, taxi, take off.
 
 ### Gateways
 - Each end of a real tunnel or bridge is a small station without platforms: 90 m of straight track at a set height that lines join from either side.

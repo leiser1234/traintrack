@@ -57,7 +57,7 @@ function works(samples, terrain, mul, already, n = 1, wall = false, rough = fals
   for (let i = 0; i < samples.length; i++) {
     const p = samples[i], d = p.y - p.gy, wet = p.gy < WORLD.WATER + .3;
     if (p.w !== TUNNEL && p.y < WORLD.WATER + BUILD.WATER_CLEAR && (wet || p.w === BRIDGE || p.y < 1.5)) bad = 'Too low over water';
-    if (d > BUILD.MAX_BRIDGE) bad = 'Too high above the ground';
+    if (p.w !== TUNNEL && terrain.keep) bad = terrain.keep(p.x, p.z) || bad; if (d > BUILD.MAX_BRIDGE) bad = 'Too high above the ground';
     if (p.x < 12 || p.z < 12 || p.x > terrain.W - 12 || p.z > terrain.D - 12) bad = 'Off the edge of the map';
     if (p.w === GROUND && Math.abs(p.g) < ramp && i && i < samples.length - 1 && p.ib) bad = terrain.big ? 'In Manhattan, run above or below the street' : 'In the city, run above or below the street'; let sides = flat; if (!rough && p.w === GROUND && terrain.roof) { const e = spread(p, half) - 2.6; sides = e > half + 7 ? [0, e, -e, e / 2, -e / 2] : [0, e, -e]; }
     if (p.w !== TUNNEL && terrain.roof) for (const o of sides) {                  // buildings: fly over them, tunnel under them, or pay to clear them
@@ -144,6 +144,8 @@ export function biarc(a, b) {
 }
 const reachOf = (t) => t.big ? 1000 : BUILD.CONNECT_RANGE;      // how far a line can join up in one go
 const LINK = { id: 'link', name: 'Join both ends', kind: 'join' };
+// Is this point of the way inside a tunnel, and if so, where does daylight begin ahead? at(s): the way at distance s.
+export function holeAt(at, s, end, far = 260) { const p = at(s, {}); if (p.w !== TUNNEL) return null; for (let d = 2; d < far && s + d < end; d += 2) { const q = at(s + d, {}); if (q.w !== TUNNEL) return Math.cos(q.th - p.th) > .4 ? { exit: { x: q.x, y: q.y, z: q.z, th: q.th } } : {}; } return {}; }
 export const flip = (p) => ({ x: p.x, z: p.z, y: p.y, th: p.th + Math.PI, g: -(p.g || 0) });      // the same spot, facing the other way
 const CONNECT = { id: 'join', name: 'Join the station', kind: 'join' };
 export function makeConnect(pose, B, terrain, train, already, n = 1, trust = false, wall = false) {       // trust: this track was already allowed, only rebuild it

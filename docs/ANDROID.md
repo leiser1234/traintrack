@@ -43,3 +43,9 @@ If it is slow, in this order: tree counts in `scenery.js`, shadow map 2048 to 10
 - Heaviest case is now a low view over Midtown: about 1.5 million triangles and 400 draw calls with shadows. If it is slow, lower `NEAR_IN`, `NEAR_OUT` and `SKY_IN` in `render/bigland.js` first.
 - Tiles are made at up to 5 ms a frame. A fast flight over Manhattan can show towers appearing.
 - Street pictures: 140 of 257 x 257 dots for the coarse land, plus one for each near tile.
+
+## Added in 0.7
+- Nothing new is needed from the phone. The turn pad uses pointer events, like the zoom slider.
+- The tray wraps into rows, and its real height is passed to the style sheet as `--tray`. Checked at 952 x 427 and 427 x 952.
+- In a tunnel the land is drawn only through the exit, so those views are lighter than before.
+- `Sim.ahead()` runs the railway forward when the train you follow starts to wait. If that causes a hitch on the phone, lower its limit of 1500 seconds.

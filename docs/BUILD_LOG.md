@@ -161,3 +161,29 @@ Reported: chopped road textures, streets to nowhere, ugly mounds and channels be
 - Layouts at 952x427, 427x952, 1280 and 1400 wide.
 - New York takes about 6 s to work out on a slow test machine.
 - **Not tested by me:** a real phone, a real graphics card, or sound by ear.
+
+---
+# Step 11: Long Island, stadiums, LaGuardia, your own trains (0.7)
+
+**Asked for:** no orange line in the cab, no water or odd walls in tunnels, a countdown while a train waits, a say in how many trains run and of what type, train runs between any two stations on the same tracks, laying from either end of any station, a turn control above the zoom slider, tap a station to centre it, a slower button, a clear way to start a tunnel, Long Island with Woodside and Port Washington, three stadiums with stations, and LaGuardia with moving planes.
+
+**Causes and fixes**
+- **Orange line in the cab.** The coloured map lines depend on how far away the view is, and that distance stayed large when a train was tapped from the map. Now they are off in the cab.
+- **Walls in tunnels.** Every tile of land has a skirt that hides gaps between coarse and fine land. They hung 7 units down, right into the bore. They are 1.8 now, foundations stop above the tunnels, and in a tunnel the land is drawn only through the exit.
+- **Water in tunnels.** One flat sheet of water lay under the whole map, land included. It is now drawn only where there is water.
+- **Stretched bricks.** The courses followed the points of the arch, not its length, and bent where a tunnel widened.
+- **Could not lay from Penn Station after a run.** The rules allowed it. In a window about 1100 wide the Lay button was off the screen, and the ends of a used station were drawn as small white dots, like joints. The tray now wraps, and station ends are always green.
+- **Streets through station squares.** Roads round a district ran straight across Woodside, Oak Point and two stadiums. They now stop at the square and go on from the other side.
+- **Yankee Stadium station** first stood with a corner in the Harlem River, so it was moved about 100 m inland.
+
+**New files:** `core/fleet.js` (types of train), `trains.js` (own runs, the Trains window, countdown), `render/places.js` (airport, planes, parked cars).
+
+**Saves:** 0.6 saves load. New stations come after all the old ones, so their numbers stay the same. Budgets of the first four stages are never lower than in 0.6.
+
+## Tested
+- 55 tests (`npm test`). New ones: a 0.6 network loads, the new places are where they should be, the airfield rule, all six types of train on shared track, the countdown against the real wait, looking ahead changes nothing, no street across a square.
+- All six stages three stars with the surveyor's network, and all 17 contracts in Chrome.
+- In Chrome with a real mouse: Penn Station both ends after a run at 1100 wide, own runs added between two stations, train type changed, station tapped from high up, turn control, slower and faster.
+- Cab rides down under the Hudson and the East River and out again: no walls, water or lines.
+- Layouts at 952x427, 427x952, 1000, 1100 and 1280 wide.
+- **Not tested by me:** a real phone, a real graphics card, or sound by ear.

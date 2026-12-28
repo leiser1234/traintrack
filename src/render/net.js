@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TRACKS, STOP } from '../core/config.js'; import { GROUND, BRIDGE, TUNNEL } from '../core/track.js'; import { smooth, clamp } from '../core/noise.js';
-import { buildRails, disposeRails } from './rails.js'; import { buildStop } from './stops.js'; import { TrainModel } from './train.js'; import { canvasTex } from './kit.js';
+import { buildRails, disposeRails } from './rails.js'; import { buildStop } from './stops.js'; import { TrainModel } from './train.js'; import { FLEET, typeOf } from '../core/fleet.js'; import { canvasTex } from './kit.js';
 
 // Draws a whole network: one, two or three tracks per stretch, station platforms, junction caverns,
 // map lines that show through the ground, name boards, and every train.
 const LAY = [null, [0], [-2.2, 2.2], [-4.4, 0, 4.4], [-6.6, -2.2, 2.2, 6.6]], TAPER = 34;
+const LOOK = { local: { orange: 'amber' }, speed: { red: 'ember', blue: 'arctic', green: 'mint', orange: 'night' }, pacific: { red: 'maroon', orange: 'maroon' }, consolidation: { red: 'black', blue: 'black', green: 'black', orange: 'black' }, diesel: { red: 'orange' } };
 const CMAP = { [GROUND]: '#f7e6b4', [BRIDGE]: '#8fd3ff', [TUNNEL]: '#e79a5c' };
 // Melt all plain meshes that share a material into one, so a long line costs a handful of draw calls.
 function squash(g) {
@@ -67,12 +68,12 @@ export class NetView {
   // ---- boards and handles ----
   board(name, sub, color, on) { return canvasTex(512, 150, (x, w, h) => { x.fillStyle = on ? 'rgba(11,36,29,.95)' : 'rgba(11,36,29,.82)'; x.beginPath(); x.roundRect(4, 4, w - 8, h - 8, 28); x.fill(); x.lineWidth = 7; x.strokeStyle = color; x.stroke(); x.fillStyle = '#f3ead6'; x.textAlign = 'center'; x.textBaseline = 'middle'; let s = 66; x.font = `700 ${s}px "Barlow Condensed"`; while (x.measureText(name).width > w - 50) x.font = `700 ${--s}px "Barlow Condensed"`; x.fillText(name, w / 2, sub ? 54 : h / 2 + 3); if (sub) { x.fillStyle = color; x.font = '600 38px "Barlow Condensed"'; x.fillText(sub, w / 2, 110); } }); }
   signs(need) {                                                 // name boards. need: station number -> { sub, color }
-    for (const o of [...this.tags.children]) { this.tags.remove(o); if (!o.userData.keep) o.material.dispose(); } this.bt ||= new Map(); this.net.stations.forEach((s, i) => { const n = need.get(i); if (!n) return; const k = s.name + (s.side || '') + n.sub + n.color; let t = this.bt.get(k); if (!t) this.bt.set(k, t = this.board(s.name, n.sub || s.side || '', n.color)); const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, fog: false })); const q = s.gate ? .72 : 1; o.userData.q = q; o.scale.set(.135 * q, .0395 * q, 1); o.center.set(.5, -1.5); o.position.set(s.x - (s.yard ? Math.cos(s.th) * 90 : 0), Math.max(s.y, this.net.yOf(i)) + 6, s.z - (s.yard ? Math.sin(s.th) * 90 : 0)); o.renderOrder = 16; o.userData.board = 1; this.tags.add(o); });
+    for (const o of [...this.tags.children]) { this.tags.remove(o); if (!o.userData.keep) o.material.dispose(); } this.bt ||= new Map(); this.net.stations.forEach((s, i) => { const n = need.get(i); if (!n) return; const k = s.name + (s.side || '') + n.sub + n.color; let t = this.bt.get(k); if (!t) this.bt.set(k, t = this.board(s.name, n.sub || s.side || '', n.color)); const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, fog: false })); const q = s.gate ? .72 : 1; o.userData.q = q; o.scale.set(.135 * q, .0395 * q, 1); o.center.set(.5, -1.5); o.position.set(s.x - (s.yard ? Math.cos(s.th) * 90 : 0), Math.max(s.y, this.net.yOf(i)) + 6, s.z - (s.yard ? Math.sin(s.th) * 90 : 0)); o.renderOrder = 16; o.userData.board = 1; o.userData.st = s; this.tags.add(o); });
   }
   dots(list, tex) { for (const p of list) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex[p.tex] || tex.mark, sizeAttenuation: false, depthTest: false, fog: false })); m.position.set(p.x, p.y + .6, p.z); m.scale.setScalar(p.size || .017); m.renderOrder = 18; m.userData.minor = p.t === 'joint' && !p.held; this.tags.add(m); } }
   // ---- trains ----
   boxes() { const n = 900, g = new THREE.BoxGeometry(1, 1, 1), m = this.bx = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: .6 }), n); m.count = 0; m.frustumCulled = false; m.castShadow = true; m.setColorAt(0, new THREE.Color('#fff')); this.cars.add(m); const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(600), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(600), 3)); geo.setDrawRange(0, 0); const pts = this.pt = new THREE.Points(geo, new THREE.PointsMaterial({ size: 15, sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true, fog: false, map: canvasTex(64, 64, (x) => { x.fillStyle = '#0b241d'; x.beginPath(); x.arc(32, 32, 31, 0, 7); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.arc(32, 32, 23, 0, 7); x.fill(); }) })); pts.frustumCulled = false; pts.renderOrder = 17; this.cars.add(pts); }
-  model(q) { const s = q.sv, k = `${s.id}${s.cars}`; const i = this.pool.findIndex(m => m.key === k); if (i >= 0) return this.pool.splice(i, 1)[0]; const m = s.kind === 'freight' ? new TrainModel('steam', { engine: 'diesel', livery: s.livery, cars: Array(s.cars).fill('container') }) : new TrainModel('local', { livery: s.livery, cars: s.cars }); m.key = k; return m; }
+  model(q) { const s = q.sv, F = FLEET[typeOf(s)], k = `${s.livery}${typeOf(s)}${s.cars}`; const i = this.pool.findIndex(m => m.key === k); if (i >= 0) return this.pool.splice(i, 1)[0]; const c = F.make(s.cars), m = new TrainModel(F.model, { ...c, livery: LOOK[c.engine || F.model]?.[s.livery] || s.livery }); m.key = k; return m; }
   trains(sim, cam, follow, far) {
     const M = this.tm ||= new THREE.Matrix4(), Q = this.tq ||= new THREE.Quaternion(), E = this.te ||= new THREE.Euler(), P = this.tp ||= new THREE.Vector3(), S = this.ts ||= new THREE.Vector3(), C = this.tc ||= new THREE.Color(), o = {}; let n = 0, k = 0; const now = new Set(), gp = this.pt.geometry.attributes.position, gc = this.pt.geometry.attributes.color;
     for (const q of sim ? sim.trains : []) {
@@ -81,9 +82,10 @@ export class NetView {
       for (const u of q.run.spec.v) { if (n >= 900) break; const p = q.way.at(s - u.off - u.len / 2, o); M.compose(P.set(p.x, p.y + 1.95, p.z), Q.setFromEuler(E.set(0, -p.th, Math.atan(p.g), 'YZX')), S.set(u.len - .8, 2.9, 2.5)); this.bx.setMatrixAt(n, M); this.bx.setColorAt(n, C); n++; }
     }
     for (const [q, m] of this.live) if (!now.has(q)) { this.live.delete(q); m.group.parent?.remove(m.group); m.dk = 0; if (this.pool.length < 10) this.pool.push(m); }
-    this.bx.count = n; this.bx.instanceMatrix.needsUpdate = true; if (this.bx.instanceColor) this.bx.instanceColor.needsUpdate = true; this.pt.geometry.setDrawRange(0, k); gp.needsUpdate = gc.needsUpdate = true; this.pt.visible = far;
+    this.bx.count = n; this.bx.instanceMatrix.needsUpdate = true; if (this.bx.instanceColor) this.bx.instanceColor.needsUpdate = true; this.pt.geometry.setDrawRange(0, k); gp.needsUpdate = gc.needsUpdate = true; this.pt.visible = far && this.over.visible;
   }
-  frame(dist, build, close) {
+  frame(dist, build, close, cab) {
+    this.over.visible = this.pt.visible = !cab; close ||= cab;                          // in the cab there is no map: no lines, no dots, no boards
     const f = clamp(2600 / dist, .5, 1); this.tags.visible = !close; for (const o of this.tags.children) { if (o.userData.board) { const q = o.userData.q * f; o.scale.set(.135 * q, .0395 * q, 1); if (o.userData.q < 1) o.visible = dist < 7000; } else if (o.userData.minor) o.visible = dist < 2300; } this.uw.value = Math.max(.7, dist * .0034); if (this.lm) this.lm.uniforms.uA.value = clamp((dist - 240) / 700, build ? .2 : 0, .75); }
   dispose() { for (const m of this.live.values()) m.group.parent?.remove(m.group); this.live.clear(); }
 }

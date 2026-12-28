@@ -7,6 +7,11 @@ import { BigGround, BigScenery } from './bigland.js'; import { buildStop, stopMa
 const COL = { ok: '#5fd07a', warn: '#ffb52e', join: '#ffd95e' };
 const dot = (c, big) => canvasTex(128, 128, g => { g.fillStyle = 'rgba(8,20,17,.55)'; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(64, 64, big ? 50 : 40, 0, 7); g.fill(); if (big) { g.strokeStyle = '#fff'; g.lineWidth = 9; g.beginPath(); g.arc(64, 64, 50, 0, 7); g.stroke(); } });
 
+// Signs in the preview where a tunnel begins or ends.
+const sign = (t, c) => canvasTex(320, 96, (g, w) => { g.fillStyle = 'rgba(8,20,17,.92)'; g.beginPath(); g.roundRect(3, 3, w - 6, 66, 16); g.fill(); g.lineWidth = 5; g.strokeStyle = c; g.stroke(); g.fillStyle = 'rgba(8,20,17,.92)'; g.beginPath(); g.moveTo(w / 2 - 14, 69); g.lineTo(w / 2 + 14, 69); g.lineTo(w / 2, 94); g.fill(); g.fillStyle = c; g.font = '700 42px "Barlow Condensed"'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, w / 2, 38); });
+// Where a piece goes into the ground or comes out of it.
+export const mouths = (p) => { const S = p.samples, o = []; for (let i = 1; i < S.length; i++) if ((S[i].w === TUNNEL) !== (S[i - 1].w === TUNNEL)) o.push({ s: S[i], into: S[i].w === TUNNEL }); return o; };
+
 export class World {
   constructor(renderer, terrain, trainId) {
     const L = LIGHT[terrain.env], s = this.scene = new THREE.Scene(); this.terrain = terrain; this.fast = trainId === 'speed'; this.metro = trainId === 'local'; this.r = renderer;
@@ -43,7 +48,7 @@ export class World {
     for (const o of [...this.fan.children]) { this.fan.remove(o); if (o.isMesh) o.geometry.dispose(); }
     for (const it of list) {
       const on = it === sel, c = COL[it.level], m = new THREE.Mesh(ribbon(it.p.samples, on ? 1.9 : .55, .5), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: on ? .85 : .55, depthTest: false, side: THREE.DoubleSide, fog: false })); m.renderOrder = on ? 21 : 20; this.fan.add(m);
-      if (on) this.fan.add(this.curtain(it.p));
+      if (on) { this.fan.add(this.curtain(it.p)); for (const q of mouths(it.p)) { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: q.into ? this.tex.into ||= sign('Tunnel starts', '#ffb27a') : this.tex.outof ||= sign('Tunnel ends', '#9fe0ae'), sizeAttenuation: false, depthTest: false, fog: false })); o.center.set(.5, 0); o.scale.set(.12, .036, 1); o.position.set(q.s.x, Math.max(q.s.y + 6, q.s.gy) + 1, q.s.z); o.renderOrder = 23; this.fan.add(o); } }
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex[it.level === 'join' ? 'join' : it.level + (on ? 'B' : '')], sizeAttenuation: false, depthTest: false, fog: false })); const e = it.p.end; sp.position.set(e.x, e.y + 1, e.z); sp.scale.setScalar(on || it.level === 'join' ? .045 : .03); sp.renderOrder = 22; this.fan.add(sp);
     }
   }
@@ -55,7 +60,14 @@ export class World {
   frame(t, focus, dist, cam) {
     const h = Math.min(520, Math.max(55, dist * .85)), s = this.sun; s.target.position.copy(focus); s.position.copy(focus).addScaledVector(this.sd, 700); const c = s.shadow.camera; if (Math.abs(c.right - h) > h * .08) { c.left = -h; c.right = h; c.top = h; c.bottom = -h; c.near = 150; c.far = 1300; c.updateProjectionMatrix(); s.shadow.normalBias = h / 420; }
     const L = LIGHT[this.terrain.env], f = this.scene.fog; f.near = Math.max(L.near, dist * 1.25); f.far = f.near + L.far - L.near;               // keep the whole map clear when you pull back
-    if (this.terrain.big) { const far = f.far * 1.03, nr = cam.near < .5 ? cam.near : Math.max(1, dist * .006); if (Math.abs(cam.far - far) > far * .02 || Math.abs(cam.near - nr) > nr * .05) { cam.far = far; cam.near = nr; cam.updateProjectionMatrix(); } this.sky.scale.setScalar(far * .9 / 4200); this.scenery.look(cam.position, focus, this.all); } else { this.scenery.lod?.(cam.position); if (cam.far !== 9000) { cam.far = 9000; if (cam.near > 1) cam.near = 1; cam.updateProjectionMatrix(); } } this.sky.position.copy(cam.position); this.sky.material.uniforms.t.value = t; this.ground.tick(t); if (this.flag.visible) { this.beacon.rotation.y = t * 1.4; this.beacon.position.y = 45 + Math.sin(t * 2) * 1.3; this.beaconRing.scale.setScalar(1 + .12 * Math.sin(t * 3)); }
+    if (this.terrain.big) { const far = f.far * 1.03, nr = cam.near < .5 ? cam.near : Math.max(1, dist * .006); if (Math.abs(cam.far - far) > far * .02 || Math.abs(cam.near - nr) > nr * .05) { cam.far = far; cam.near = nr; cam.updateProjectionMatrix(); } this.sky.scale.setScalar(far * .9 / 4200); this.scenery.look(cam.position, focus, this.all); this.scenery.tick(t, cam.position); } else { this.scenery.lod?.(cam.position); if (cam.far !== 9000) { cam.far = 9000; if (cam.near > 1) cam.near = 1; cam.updateProjectionMatrix(); } } this.sky.position.copy(cam.position); this.sky.material.uniforms.t.value = t; this.ground.tick(t); if (this.flag.visible) { this.beacon.rotation.y = t * 1.4; this.beacon.position.y = 45 + Math.sin(t * 2) * 1.3; this.beaconRing.scale.setScalar(1 + .12 * Math.sin(t * 3)); }
+  }
+  // Draw the world. hole: the camera is inside a tunnel. Then the land, the water and the town are drawn only beyond the
+  // mouth ahead (hole.exit), so nothing that lies above the tunnel can show inside it.
+  draw(r, cam, hole) {
+    if (!hole) return r.render(this.scene, cam); const out = [this.ground.group, this.scenery.group, this.sky, this.flag, this.marks, this.rings, this.fan], was = out.map(o => o.visible), col = r.getClearColor(this.cc ||= new THREE.Color()).getHex(), al = r.getClearAlpha(), up = r.shadowMap.autoUpdate; r.setClearColor('#060504', 1);
+    if (hole.exit) { const e = hole.exit, n = new THREE.Vector3(Math.cos(e.th), 0, Math.sin(e.th)); r.clippingPlanes = [new THREE.Plane(n, -(n.x * e.x + n.z * e.z) + .4)]; r.render(this.scene, cam); r.clippingPlanes = []; r.autoClear = false; r.shadowMap.autoUpdate = false; }
+    out.forEach(o => { o.visible = false; }); r.render(this.scene, cam); out.forEach((o, i) => { o.visible = was[i]; }); r.autoClear = true; r.shadowMap.autoUpdate = up; r.setClearColor(col, al);
   }
   dispose() { this.ground.dispose(); this.scenery.dispose?.(); this.scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !o.userData.shared && !o.geometry.userData.shared) o.geometry.dispose(); }); this.envT.dispose(); this.sun.shadow.map?.dispose(); }
 }

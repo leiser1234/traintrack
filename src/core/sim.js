@@ -1,5 +1,5 @@
 import { TRACKS, SCALE, STOP } from './config.js';
-import { Run, specOf } from './physics.js';
+import { Run } from './physics.js'; import { FLEET, typeOf, specFor } from './fleet.js';
 import { clamp, smooth } from './noise.js';
 
 // Many trains on one network. Every train is driven by the same physics as a single one (Run); this file adds the
@@ -36,7 +36,7 @@ export class Way {
   stops(net, spec) { const n = this.halts.length; return this.halts.map((h, i) => ({ s: Math.min(this.len - 4, h.mid + spec.len / 2), name: h.name, i: h.st, end: i === n - 1 })); }
 }
 
-export const specFor = (sv) => sv.kind === 'freight' ? specOf('steam', { engine: 'diesel', cars: Array(sv.cars).fill('container') }) : specOf('local', { cars: sv.cars });
+export { specFor };
 const lat = (node, side, e) => node.out?.[side]?.find(o => o[0] === e)?.[2] ?? 0;
 // Would these two moves through the same junction get in each other's way?
 function foul(a, b) {
@@ -48,7 +48,7 @@ export class Sim {
   // services: { id, name, kind, stops: [station numbers], perHour, cars, offset (minutes), goal }
   constructor(net, services, { measure = 3600 } = {}) {
     this.net = net; this.H = net.terrain.scale?.H || SCALE.H; this.t = 0; this.trains = []; this.n = 0; this.state = 'run'; this.keys = new Map(); this.moved = 0; this.locks = new Map(); for (const n of net.graph().nodes.values()) n.claims = []; net.g.mid = new Map();
-    this.sv = services.map(s => {
+    this.sv = services.map(s => { s = { ...s, type: typeOf(s), kind: FLEET[typeOf(s)].freight ? 'freight' : 'local' };
       const spec = specFor(s), calls = new Set(s.stops.filter(i => !net.stations[i].gate)), there = net.route(s.stops); if (!there) return { ...s, open: false }; const back = there.slice().reverse().map(([e, d]) => [e, -d]); const dirs = [there, back].map((r, d) => { const way = new Way(net, r, s.kind, calls); return { way, free: 0, due: [], next: s.offset * 60 + (d ? 1800 / s.perHour : 0) }; });
       for (const d of dirs) { const r = this.run(d.way, spec); let n = 0; while (r.state === 'run' && n++ < 20000) r.step(1); d.free = r.state === 'arrived' ? r.t : Infinity; d.why = r.state; }
       return { ...s, open: true, spec, dirs, stat: { done: 0, volume: 0, late: 0, worst: 0, held: 0, waits: {} } };
@@ -107,10 +107,19 @@ export class Sim {
       if ((l && l.length) || node.claims.some(c => c.g.out === T0.key) || this.aimed(T0.key)) { if (this.t - d.due[0] > 100 && !this.reserved.has(T0.key)) this.reserved.set(T0.key, d); continue; }
       const r = this.run(d.way, s.spec), q = { id: ++this.n, sv: s, way: d.way, run: r, len: s.spec.len, ti: 0, got: 0, freed: 0, zones: new Set(), due: d.due.shift(), free: d.free, dir: d }; r.waiting = DWELL; r.halts.unshift({ s: r.s, name: d.way.halts[0].name, i: d.way.halts[0].st }); r.at = r.halts[0]; this.trains.push(q); const u = T0.key; let m = this.keys.get(u); if (!m) this.keys.set(u, m = []); m.push(q, r.s - q.len, r.s); }
   }
+  // One more train, now, from either end of a service (0: from its first station).
+  send(id, end = 0) { const s = this.sv.find(q => q.id === id), d = s?.open && s.dirs[end]; if (!d || d.free === Infinity || this.state !== 'run') return false; d.due.push(this.t); d.due.sort((a, b) => a - b); return true; }
+  // How long until this train moves again? The railway is run ahead in secret and then put back exactly as it was.
+  ahead(q, most = 1500) {
+    const n = [...this.net.g.nodes.values(), ...this.net.g.mid.values()], keep = [], put = (o, more = {}) => { keep.push([o, { ...o, ...more }]); }; put(this, { trains: this.trains.slice(), keys: new Map() }); for (const x of n) put(x, { claims: x.claims.slice() }); for (const z of this.locks.values()) put(z, { trains: new Set(z.trains), want: z.want && { ...z.want } });
+    for (const s of this.sv) if (s.open) { put(s.stat, { waits: { ...s.stat.waits } }); for (const d of s.dirs) put(d, { due: d.due.slice() }); } for (const t of this.trains) { put(t, { zones: new Set(t.zones), held: t.held && { ...t.held } }); put(t.run, { halts: t.run.halts.slice() }); }
+    const t0 = this.t, s0 = q.run.s; let r = null; while (this.t - t0 < most && this.state === 'run') { this.step(1); if (q.run.s > s0 + 4 || q.out) { r = this.t - t0; break; } } for (const [o, was] of keep) { for (const k in o) if (!(k in was)) delete o[k]; Object.assign(o, was); } this.mark(); return r;
+  }
   finish(dt = 1) { while (this.state === 'run') this.step(dt); return this.report(); }
   report() {
     const h = this.measure / 3600, sv = this.sv.map(s => { if (!s.open) return { id: s.id, open: false, volume: 0, done: 0, late: 0, goal: s.goal, ok: false }; const v = Math.round(s.stat.volume / h), late = s.stat.done ? s.stat.late / s.stat.done : 0, top = Object.entries(s.stat.waits).sort((a, b) => b[1] - a[1])[0]; return { id: s.id, open: true, volume: v, done: s.stat.done, late, worst: s.stat.worst, goal: s.goal, ok: v >= s.goal, blame: top && top[1] > 120 ? top[0] : null, stalls: s.dirs.some(d => d.free === Infinity) }; });
-    return { state: this.state, sv, runs: this.state === 'done' && sv.every(s => s.open && !s.stalls && s.done > 0), volume: this.state === 'done' && sv.every(s => s.ok), late: Math.max(...sv.map(s => s.late)), jam: this.jam ? { sv: this.jam.sv.id, x: this.jam.run.o.x, z: this.jam.run.o.z, y: this.jam.run.o.y } : null };
+    const mine = new Set(this.sv.filter(s => s.mine).map(s => s.id)), some = sv.filter(s => !mine.has(s.id)), own = some.length ? some : sv;      // trains the player added are extra: goals and lateness are judged on the stage's own services
+    return { state: this.state, sv, runs: this.state === 'done' && own.every(s => s.open && !s.stalls && s.done > 0), volume: this.state === 'done' && own.every(s => s.ok), late: Math.max(...own.map(s => s.late)), jam: this.jam ? { sv: this.jam.sv.id, x: this.jam.run.o.x, z: this.jam.run.o.z, y: this.jam.run.o.y } : null };
   }
 }
 export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
