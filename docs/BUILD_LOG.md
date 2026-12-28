@@ -45,9 +45,48 @@ Kept so the Android version, or another AI model, does not repeat these mistakes
 - Ground is now drawn in chunks, so land outside the view costs nothing.
 - **After changing terrain, buildings, piece sizes, costs or goals, run `npm run maps`, then `npm test`.**
 
+## Step 7. Version 0.3: the local train
+- Stops use their own random numbers, so older maps, budgets and saved tracks did not change.
+- `platformOn()` in `src/core/stops.js` is the single rule for where a platform fits. The builder, the route finder and the running train all use it.
+- The route finder plans one leg to each stop, then on to the terminus. A leg ends as soon as a platform fits on a piece, with a penalty for pointing the wrong way for the next stop.
+- `Run` now takes a list of halts. Braking curves are worked out back from the next halt, then again after each departure.
+- **Problem:** sunlight fell on underground platforms. **Fix:** the sun is switched off fully underground, while the room light only dims partly in a station.
+- **Problem:** the front window view would have looked at the inside of the end wall. **Fix:** the eye sits just ahead of the glass.
+- Station halls are cut out of the tunnel lining in `rails.js`; platforms, signs and people are in `render/stops.js`.
+- Terrain changes still need `npm run maps`, and stops are part of the terrain.
+- Raise the `?v=` number in `index.html` with each release, or browsers may keep the old game for a while.
+
+## Step 8. Version 0.4: city levels, diesel, New York, two ends, saved games
+**City rule**
+- In the city, only a ramp of 1.9% or more may touch the street. The rule sits in `works()` in `track.js`, so the builder, joint editing and surveyor all obey it. Stations there have two `levels`.
+- **Problem:** the surveyor cheated with zigzag "ramps" along the street. **Fix:** surface track through city streets costs far more (`COST.street`).
+- Harbor City budgets changed, so `save.js` clears old Harbor City tracks and stars once.
+
+**New York (`src/core/region.js`)**
+- Shorelines are real longitude and latitude, typed in by hand and simplified. 54 × 33 km, about 10,500 buildings, ten street grids at their own angles. No seed: always the same map.
+- **Problem:** thousands of houses in view. **Fix:** plain blocks beyond about 700 units, whole houses nearer, swapped one tile at a time. Rail meshes are merged per stretch (`squash()` in `render/net.js`).
+
+**Network (`src/core/net.js`)**
+- A line starts at a station or joint and ends at one. `graph()` turns lines into edges and nodes; a train may only pass a node from one side to the other, never reverse in it.
+- Several tracks share one centre line. `h` on a sample is the extra half width, and bridges, bores and platforms all widen by it.
+- Stations have four tracks: platforms outside, through tracks inside, so freight can wait there while locals pass.
+
+**Signals (`src/core/sim.js`)**
+- Each train is an ordinary `Run` with a speed cap from the signals. Track used both ways is locked as one zone. A train enters a junction or single track only if there is room beyond it.
+- **Problem:** trains overlapped where tracks converge. **Fix:** signals stand back to where the tracks are far enough apart (`apart`).
+- **Problem:** single track froze: a waiting train held the platform another needed. **Fix:** room is promised (`aim`) before a train enters a single track, and a direction that has waited 90 s goes next.
+- Test: 5 mixes of 1, 2 and 3 tracks; trains must never be nearer than the track spacing.
+- One track everywhere fails the goals; two tracks pass. Budgets come from `npm run net`.
+
+**Laying from both ends (`track.js`)**
+- `front` runs from the first station, `tail` backwards from the last; `pieces` is the end in use. `meet()` joins them into one ordinary line.
+- **Problem:** rebuilding the tail forwards shifted slopes and lost a platform. **Fix:** tail pieces are turned round as they are (`turn()`) and saved with their own recipe.
+- **Problem:** the surveyor laid freight lines too steep when working backwards, because a climb that way is a descent for the train. **Fix:** `rev`.
+
+**Saved games (`save.js`)**: named copies sit beside the automatic save. Loading first keeps a copy called "Before the last load".
+
 ## Tested
-- 19 core tests: joins, curves, station join, limits, self-crossing, save and restore, load, stalling, curve speed, joints, city rules, all 12 first-choice contracts and 36 random ones.
-- All 12 contracts built and run to the last station in Chrome.
-- Real mouse, keyboard and touch input, including dragging joints in the side view; layouts at 952×427 and 427×952 (Pixel 9 Pro size).
-- **Not tested by me:** a real phone, a real graphics card, or sound by ear.
-- `index.html` loads its files with `?v=0.2.0`. Change that number with each release, or browsers may keep the old game for a while.
+- 33 tests (`npm test`): track rules, joints, city rule, platforms, all 17 first-choice contracts and 51 random ones, both-ends building, saves, the New York network, and signals.
+- All 17 contracts built and run to the last station in Chrome, three stars each. New York stage 1 played by mouse and keyboard to three stars; stages 2 to 4 are proved by test.
+- Touch input and layouts at 952×427 and 427×952 (Pixel 9 Pro size).
+- **Not tested by me:** a real phone, a real graphics card, or sound by ear. New York is the heaviest map, so check that one first on the Pixel.

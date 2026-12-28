@@ -5,6 +5,7 @@ export const LIGHT = {
 };
 LIGHT.city = { ...LIGHT.valley, sun: [-.62, .52, .42], sunCol: '#ffdfb4', top: '#4b86bf', mid: '#b5cddb', low: '#ece2cf', fog: '#cfd6d6', near: 1000, far: 3800 };
 LIGHT.ranges = { ...LIGHT.mountain, sun: [.6, .42, -.5], sunCol: '#ffd6a3', top: '#35619c', low: '#ecd9c2', near: 1000, far: 3800 };
+LIGHT.nyc = { ...LIGHT.city, sun: [-.5, .6, .55], near: 1700, far: 6800 };
 export function makeSky(env) {
   const L = LIGHT[env], c = (h) => new THREE.Color(h);
   const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: c(L.top) }, b: { value: c(L.mid) }, d: { value: c(L.low) }, s: { value: new THREE.Vector3(...L.sun).normalize() }, sc: { value: c(L.sunCol) }, t: { value: 0 } },

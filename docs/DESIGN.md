@@ -46,6 +46,7 @@ Green piece: fine. Amber: puts the goal or budget at risk. A piece the train can
 | Steam freight | 4% slope | Tonnes: the worst train-length of climb plus curve drag |
 | Steam passenger | 4% slope | Passengers and time |
 | High-speed | 3.5% slope, 1.8 km radius | Time: curve speed limits, braking and acceleration |
+| Local | 5% slope, any curve | Serving every stop, then time |
 
 Stars: arrive, meet the goal, stay in budget. Over budget is allowed, it just costs a star.
 
@@ -76,11 +77,31 @@ The world is a relief model: 1 unit = 10 m across and 4 m up, so hills look 2.5�
 
 **New random map** draws from 91 seeds the surveyor (`planner.js`) has solved with the same nine pieces. Budgets are 1.2× its cost, and time limits 1.1× its time.
 
+## The local and its stops
+Runs in Willow Valley (3 stops) and Harbor City (4 stops).
+- Each stop has a ring, 550 m in reach. The line serves it when a platform fits inside: 620 m long, no steeper than 1.5%, no curve tighter than the broad piece, not across a tunnel mouth, and with no tower beside it.
+- The game picks the best spot in the ring by itself. The piece label says "Serves Maple Grove", or why a platform will not fit, before you lay the piece.
+- A platform costs $2M at street level, $5M elevated, $9M underground, plus any buildings beside it.
+- The train is quick and climbs well, so speed is rarely the problem. The challenge is weaving between stops while arriving at each one straight and level.
+- Every halt is 30 seconds. An edge pointer shows the next stop when it is off screen.
+- Stops off to one side in turn stop the straight line across being the answer. In the city they sit on the boulevards.
+- All stops are needed for the second star. The line can still open with stops missed.
+
 ## Tunnels and the camera
 Entering a tunnel switches to the cab. Coming out returns to the view you had, as soon as the hill no longer hides the train. Changing camera inside the tunnel cancels that and keeps your choice.
 
+## The New York network
+Four stages on one shared railway (`src/core/services.js`): Newark Local, Bronx Local, Shore Line, Harbor Freight. Goals are places or tonnes an hour, both ways together. The opening timetable is set below the goals, so the player has to run more trains, and that is what makes single track fail.
+
+| Tracks | Who uses what | Cost |
+|---|---|---|
+| 1 | One direction at a time | ×1 |
+| 2 | One each way, right-hand running | ×1.6 |
+| 3 | Passenger trains outside, freight in the middle, either way | ×2.1 |
+
+A rush hour is 60 counted minutes after a warm-up. "Late" is compared with the same trip on an empty railway.
+
 ## Next ideas, roughly in order of value
-1. MTA-style local, a natural fit for Harbor City: 3 or 4 stops along the way; short platforms, quick starts, tight curves allowed.
-2. Stops and switches: serve a mine or a village on the way.
-3. Another land: coast and islands, or desert canyon.
-4. Double-heading: a second engine for the hill.
+1. Stops and switches: serve a mine or a village on the way.
+2. Another land: coast and islands, or desert canyon.
+3. Double-heading: a second engine for the hill.

@@ -1,12 +1,13 @@
 import { WORLD, ENVS } from './config.js';
 import { makeNoise, rng, smooth, lerp, clamp } from './noise.js';
 import { buildCity } from './city.js';
+import { placeStops } from './stops.js';
 
 // Heights are world units; water is always the flat plane y = 0.
 export class Terrain {
   constructor(env, seed) {
-    const E = ENVS[env]; this.env = env; this.seed = seed; this.W = E.W; this.D = E.D; this.look = E.look; this.tunnelAt = E.tunnelAt || 10;
-    this.nx = Math.round(this.W / WORLD.CELL) + 1; this.nz = Math.round(this.D / WORLD.CELL) + 1;
+    const E = ENVS[env]; this.env = env; this.seed = seed; this.W = E.W; this.D = E.D; this.look = E.look; this.tunnelAt = E.tunnelAt || 10; this.cell = E.cell || WORLD.CELL;
+    this.nx = Math.round(this.W / this.cell) + 1; this.nz = Math.round(this.D / this.cell) + 1;
     this.h = new Float32Array(this.nx * this.nz);
     const N = this.N = makeNoise(seed * 31 + E.salt), r = rng(seed + 100), D = this.D;
     const ph = r() * 6.28, zA = D * (0.38 + r() * 0.24), zB = D * (0.34 + r() * 0.32), aA = (r() - .5) * .3, aB = (r() - .5) * .4;
@@ -24,7 +25,7 @@ export class Terrain {
     this.B = { x: xB, z: zB, th: E.city ? aA : aB, y: clamp(flat(xB + 60, zB), loB, hiB) };
 
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) {
-      const x = i * WORLD.CELL, z = j * WORLD.CELL;
+      const x = i * this.cell, z = j * this.cell;
       let h = raw(x, z);
       for (const [s, dir] of [[this.A, -1], [this.B, 1]]) {
         // flat shelf along the platform tracks, melting back into the hills
@@ -34,12 +35,13 @@ export class Terrain {
       }
       this.h[j * this.nx + i] = h;
     }
-    if (E.city) buildCity(this);
+    if (E.city) { this.B.levels = [this.B.y - this.tunnelAt - 2.5, this.B.y + 8]; buildCity(this); }      // the city terminus has an upper and a lower level
+    placeStops(this);
   }
-  inCity(x, z) { if (!this.zone) return false; const k = Math.round(z / WORLD.CELL) * this.nx + Math.round(x / WORLD.CELL); return this.zone[k] === 2; }
+  inCity(x, z) { if (!this.zone) return false; const k = Math.round(z / this.cell) * this.nx + Math.round(x / this.cell); return this.zone[k] === 2; }
   // Building standing in the way at this spot, if any (already widened to the clearance a train needs).
   building(x, z) {
-    if (!this.roof) return null; const i = Math.round(x / WORLD.CELL), j = Math.round(z / WORLD.CELL);
+    if (!this.roof) return null; const i = Math.round(x / this.cell), j = Math.round(z / this.cell);
     return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? null : this.buildings[this.roof[j * this.nx + i]];
   }
   valley(x, z) {
@@ -71,7 +73,7 @@ export class Terrain {
     const d = Math.abs(b); h = lerp(6, h, smooth(50, b < 0 ? 170 : 92, d)); return lerp(-7, h, smooth(38, 54, d));
   }
   at(x, z) {
-    const fx = clamp(x / WORLD.CELL, 0, this.nx - 1.001), fz = clamp(z / WORLD.CELL, 0, this.nz - 1.001);
+    const fx = clamp(x / this.cell, 0, this.nx - 1.001), fz = clamp(z / this.cell, 0, this.nz - 1.001);
     const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * this.nx + i, h = this.h;
     return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + this.nx] * (1 - u) + h[k + this.nx + 1] * u) * v;
   }

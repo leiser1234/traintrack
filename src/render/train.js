@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildLoco, buildTender } from './steam.js';
 import { buildCar } from './cars.js';
 import { buildSpeedCar } from './speed.js';
+import { buildMetroCar } from './metro.js'; import { buildDiesel } from './diesel.js';
 import { CARS, ENGINES, TRAINS } from '../core/config.js';
 
 // A whole train. Place it on a Path, or in a straight row for the workshop.
@@ -10,8 +11,11 @@ export class TrainModel {
     this.group = new THREE.Group(); this.units = []; let off = 0;
     const add = (u, len) => { u.off = off; u.span = len; off += len; this.group.add(u.group); this.units.push(u); return u; };
     if (trainId === 'steam') {
-      const E = ENGINES[consist.engine], l = this.loco = buildLoco(consist.engine, consist.livery), t = buildTender(consist.engine, consist.livery);
-      add(l, l.len); add(t, E.len - l.len); consist.cars.forEach((c, i) => add(buildCar(c, i, consist.livery), CARS[c].len));
+      const E = ENGINES[consist.engine]; if (consist.engine === 'diesel') this.loco = add(buildDiesel(consist.livery), E.len); else { const l = this.loco = buildLoco(consist.engine, consist.livery), t = buildTender(consist.engine, consist.livery);
+      add(l, l.len); add(t, E.len - l.len); } consist.cars.forEach((c, i) => add(buildCar(c, i, consist.livery), CARS[c].len));
+    } else if (trainId === 'local') {
+      const n = consist.cars; for (let i = 0; i < n; i++) { const u = add(buildMetroCar(consist.livery, i === 0 || i === n - 1), TRAINS.local.carLen); if (!i) this.loco = u; }
+      this.doors = (k) => { for (const u of this.units) u.doors(k); };
     } else {
       const T = TRAINS.speed, a = this.loco = add(buildSpeedCar(true, consist.livery), T.endLen);
       for (let i = 0; i < consist.mids; i++) add(buildSpeedCar(false, consist.livery, i === 0 || i === consist.mids - 1), T.midLen);

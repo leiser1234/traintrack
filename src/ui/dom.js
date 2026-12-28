@@ -5,6 +5,7 @@ export const stars = (n, cls = 'st') => `<span class="${cls}" role="img" aria-la
 const S = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 export const ICON = {
   undo: S('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'), home: S('<path d="M4 11 12 4l8 7v9H4z"/>'), eye: S('<path d="M3 20 9 4h6l6 16"/><path d="M12 7v2M12 12v2M12 17v3"/>'), hint: S('<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.500 10.900c.6.5 1 1.300 1 2.100h5c0-.8.4-1.600 1-2.100A6 6 0 0 0 12 3z"/>'),
+  swap: S('<path d="M7 4 3 8l4 4"/><path d="M3 8h15"/><path d="m17 12 4 4-4 4"/><path d="M21 16H6"/>'), save: S('<path d="M5 4h11l4 4v12H4V4z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>'),
   sound: S('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 8.500a5 5 0 0 1 0 7"/>'), mute: S('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="m17 9 5 6M22 9l-5 6"/>'), map: S('<path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>'),
 };
 // Track piece icon: the real shape of the piece, drawn from its own numbers.

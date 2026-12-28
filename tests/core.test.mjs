@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { Terrain } from '../src/core/terrain.js'; import { Track, Path, biarc, makePiece, BRIDGE, TUNNEL } from '../src/core/track.js';
-import { PIECE, TRAINS, ENVS } from '../src/core/config.js'; import { Run, specOf, maxLoad, estimate, curveSpeed } from '../src/core/physics.js';
+import { PIECE, TRAINS, ENVS, JOBS, STOP } from '../src/core/config.js'; import { Run, haltsFor, specOf, maxLoad, estimate, curveSpeed } from '../src/core/physics.js';
 import { runSurvey } from '../src/core/planner.js'; import { MAPS } from '../src/core/maps.js'; import { surveyRules, jobFor, testTrain } from '../src/core/goals.js';
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ''} ${a} vs ${b}`);
 const flat = () => ({ at: () => 20, W: 1760, D: 1100, tunnelAt: 10, inCity: () => false, A: { x: 245, z: 550, th: 0, y: 20 }, B: { x: 1505, z: 550, th: 0, y: 20 } });
@@ -21,13 +21,13 @@ test('a safe load arrives and a big overload stalls', () => {
   assert.equal(run(safe), 'arrived'); assert.equal(run(safe + 5), 'stalled');
 });
 test('curves hold the high-speed train to their limit', () => { const T = new Track(flat(), 'speed'); for (const id of ['l', 'l', 'mr', 'ml', 'ml', 'mr', 'l']) T.pieces.push(makePiece(PIECE[id], T.head, 0, T.terrain, T.train)); const P = new Path(T), r = new Run(P, specOf('speed', { mids: 4 }), { stop: false }), o = {}; let n = 0; while (r.state === 'run' && r.s < P.len - 5 && n++ < 5000) { r.step(.1); const k = Math.abs(P.at(r.s, o).k); if (k > 1e-6) assert.ok(r.v * 3.6 < curveSpeed(1 / k) * 1.02, `${r.v * 3.6}`); } near(curveSpeed(450), 300, 2); });
-const TYPES = ['freight', 'coach', 'speed'];
+const typesOf = (e) => Object.keys(JOBS[e]);
 function wins(j) {                                       // is there a route that earns all three stars?
   const t = new Terrain(j.env, j.seed), T = new Track(t, j.train);
-  for (const o of surveyRules(j).flatMap(o => [{ ...o, budgetNodes: 1800, tries: 2 }, o, { ...o, greed: 1 }, { ...o, greed: 1.6 }])) { const r = runSurvey(t, j.train, o); if (!r) continue; T.pieces = r.pieces; const c = T.totals().cost, good = j.type === 'freight' ? maxLoad(new Path(T)).tons >= j.goal.tons : estimate(T, specOf(j.train, testTrain(j))).time <= j.goal.time; if (good && c <= j.budget) return { cost: c, km: T.totals().len / 100 }; } return null;
+  for (const o of surveyRules(j).flatMap(o => [{ ...o, budgetNodes: 1800, tries: 2 }, o, { ...o, greed: 1 }, { ...o, greed: 1.6 }])) { const r = runSurvey(t, j.train, o); if (!r) continue; T.pieces = r.pieces; const c = T.totals().cost, good = j.type === 'freight' ? maxLoad(new Path(T), j.shed === 'diesel' ? 'diesel' : undefined).tons >= j.goal.tons : estimate(T, specOf(j.train, testTrain(j))).time <= j.goal.time && (j.type !== 'local' || T.totals().stops === t.stops.length); if (good && c <= j.budget) return { cost: c, km: T.totals().len / 100 }; } return null;
 }
-test('every first-choice contract can earn three stars', () => { for (const env of Object.keys(ENVS)) for (const type of TYPES) { const j = jobFor(env, type), w = wins(j); assert.ok(j.budget && w, `${j.id} has no three-star route`); console.log(`   ${j.id}: ${w.km.toFixed(0)} km, $${w.cost.toFixed(0)}M of $${j.budget}M`); } });
-test('random maps can earn three stars', () => { for (const env of Object.keys(ENVS)) { const k = Object.keys(MAPS[env]).map(Number); assert.ok(k.length > 15); for (const seed of [k[3], k[8], k[14]]) for (const type of TYPES) assert.ok(wins(jobFor(env, type, seed)), `${env} ${type} ${seed}`); } });
+test('every first-choice contract can earn three stars', () => { for (const env of Object.keys(ENVS)) for (const type of typesOf(env)) { const j = jobFor(env, type), w = wins(j); assert.ok(j.budget && w, `${j.id} has no three-star route`); console.log(`   ${j.id}: ${w.km.toFixed(0)} km, $${w.cost.toFixed(0)}M of $${j.budget}M`); } });
+test('random maps can earn three stars', () => { for (const env of Object.keys(ENVS)) { const k = Object.keys(MAPS[env]).map(Number); assert.ok(k.length > 15); for (const seed of [k[3], k[8], k[14]]) for (const type of typesOf(env)) assert.ok(wins(jobFor(env, type, seed)), `${env} ${type} ${seed}`); } });
 
 // ---- joints ----
 const line = () => { const T = new Track(new Terrain('valley', 7), 'steam'); for (const id of ['l', 'm', 'br', 'l', 'ml', 'm', 'l', 's']) { const p = T.piece(id, 'fit'); if (!p.blocked) T.add(p); } return T; };
@@ -46,3 +46,29 @@ test('buildings: pay to clear houses, pass over or under them, never through a t
   assert.ok(at(row, row.y).razed.includes(row.id)); assert.ok(at(row, row.y).land >= row.val); assert.ok(!at(row, row.top + 9).razed.includes(row.id)); assert.equal(at(row, row.y - 12).razed.length, 0); assert.match(at(tower, tower.y).blocked, /tower/); assert.ok(!at(tower, tower.y - 12).blocked);
 });
 test('a building is only paid for once', () => { const t = new Terrain('city', 5), T = new Track(t, 'steam'); T.pieces = runSurvey(t, 'steam', { maxUp: 3 }).pieces; const all = T.pieces.flatMap(p => p.razed); assert.equal(new Set(all).size, all.length); });
+
+// ---- the local and its stops ----
+const metro = (list, x, off = 0) => { const t = { ...flat(), stops: [{ i: 0, name: 'Test', x, z: 550 + off, y: 20 }], building: () => null }, T = new Track(t, 'local'); for (const [id, G] of list) T.pieces.push(makePiece(PIECE[id], T.head, G, t, T.train)); return T; };
+test('a stop is served by a straight, nearly level line through its ring, and not otherwise', () => {
+  const S = (...a) => metro(...a).stations().list[0]; assert.ok(S([['l', 0]], 330).ok); assert.ok(S([['l', 0]], 330, STOP.reach - 3).ok); assert.equal(S([['l', 0]], 330, STOP.reach + 3).why, null); assert.match(S([['l', 3]], 330).why, /Too steep/); assert.match(S([['tr', 0], ['tl', 0], ['tr', 0]], 310, 10).why, /curve|run on/); assert.match(S([['s', 0]], 262).why, /run on/);
+});
+test('the local halts centred on the platform, waits, then carries on', () => {
+  const T = metro([['l', 0], ['l', 0], ['l', 0], ['l', 0]], 500), sp = specOf('local', { cars: 4 }), P = new Path(T), h = haltsFor(P, sp, T.stations()), r = new Run(P, sp, { halts: h }); let stood = 0, where = 0, g = 0; while (r.state === 'run' && g++ < 9000) { r.step(.1); if (r.at) { stood += .1; where = r.s; assert.equal(r.v, 0); } }
+  assert.equal(r.state, 'arrived'); near(stood, STOP.halt, .4); near(where, h[0].s, .5); near(where - sp.len / 2 - P.from + 245, 500, 4);
+});
+test('stops never move a building or change an older map', () => { const t = new Terrain('city', 5), n = t.buildings.length; assert.equal(n - 1, 2703); assert.equal(t.stops.length, 4); for (const s of t.stops) assert.ok(s.x > 90 && s.z > 90 && s.x < t.W - 90 && s.z < t.D - 90); });
+
+// ---- laying backwards from the last station, and saves ----
+test('a line laid from both ends joins into one, keeps its stops, and saves and loads exactly', () => {
+  for (const [env, id, lv, share] of [['valley', 'steam', null, .5], ['valley', 'local', null, 1], ['city', 'local', 0, .5], ['mountain', 'steam', null, 1]]) {
+    const t = new Terrain(env, ENVS[env].seed), T = new Track(t, id), local = id === 'local', plan = () => runSurvey(t, id, { maxUp: 4, from: T.head, to: T.goal, rev: T.side === 'back', ...(local ? { todo: T.side === 'back' ? T.stations().list.filter(q => !q.ok).map(q => q.stop).reverse() : T.stations().list.filter(q => !q.ok).map(q => q.stop) } : { onward: null }) });
+    T.lv = lv; T.side = 'back'; let r = plan(); assert.ok(r, `${env} back`); const own = r.pieces.filter(p => !p.joins); for (const p of own.slice(0, Math.ceil(own.length * share))) T.add(T.piece(p.def.id, p.G)); const tail = T.tail.map(p => p.end), part = JSON.parse(JSON.stringify(T.serialize())); { const U = new Track(t, id); U.restore(part); assert.equal(U.tail.length, tail.length); near(U.headOf('back').y, tail.at(-1).y, 1e-9); }
+    T.side = 'front'; if (share < 1) { r = plan(); assert.ok(r, `${env} front`); for (const p of r.pieces) if (!p.joins) T.add(T.piece(p.def.id, p.G)); } const c = T.connect(); assert.ok(c && !c.why, c?.why); T.add(c); assert.ok(T.done); assert.equal(T.tail.length, 0); for (const e of tail) assert.ok(T.front.some(p => Math.hypot(p.end.x - e.x, p.end.z - e.z) < .01 && Math.abs(p.end.y - e.y) < .01));
+    const P = new Path(T).pts; for (let i = 1; i < P.length; i++) { assert.ok(Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z) < 6.1); assert.ok(Math.abs(P[i].th - P[i - 1].th) < .06); assert.ok(Math.abs(P[i].y - P[i - 1].y) < 1); } if (local) assert.equal(T.stations().served.length, t.stops.length);
+    const U = new Track(t, id); U.restore(JSON.parse(JSON.stringify(T.serialize()))); assert.ok(U.done); near(U.totals().cost, T.totals().cost, 1e-6); assert.equal(estimate(T, specOf(id, local ? { cars: 4 } : { engine: 'pacific', cars: ['coach'] })).state, 'arrived');
+  }
+});
+test('named saves: keep, load, undo a load, delete, and move by file', async () => {
+  const m = {}; globalThis.localStorage = { getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = v; } }; const { Save } = await import('../src/core/save.js'), S = new Save(); S.d.stars.x = 3; S.put(); assert.ok(S.keepAs('One')); const id = S.slots()[0].id; S.d.stars.x = 1; S.d.stars.y = 2; S.put(); assert.ok(S.load(id)); assert.deepEqual(S.d.stars, { x: 3 }); assert.deepEqual(new Save().d.stars, { x: 3 }); assert.ok(S.load('auto')); assert.deepEqual(S.d.stars, { x: 1, y: 2 });
+  const f = S.toText(); S.d.stars = {}; assert.ok(!S.fromText('{"a":1}')); assert.ok(!S.fromText('nonsense')); assert.ok(S.fromText(f)); assert.deepEqual(S.d.stars, { x: 1, y: 2 }); S.drop(id); assert.ok(!S.slots().some(q => q.id === id)); delete globalThis.localStorage;
+});

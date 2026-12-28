@@ -16,7 +16,7 @@ export function buildCity(t) {
   const uv = (x, z) => [(x - o.x) * c + (z - o.z) * s, -(x - o.x) * s + (z - o.z) * c], xz = (u, v) => [o.x + u * c - v * s, o.z + u * s + v * c];
   const EA = [A.x - Math.cos(A.th) * WORLD.STUB, A.z - Math.sin(A.th) * WORLD.STUB], EB = [B.x + Math.cos(B.th) * WORLD.STUB, B.z + Math.sin(B.th) * WORLD.STUB];
   const nearLine = (x, z) => Math.min(segDist(x, z, A.x, A.z, ...EA), segDist(x, z, B.x, B.z, ...EB));
-  const list = t.buildings = [null], nx = t.nx, nz = t.nz, C = WORLD.CELL;
+  const list = t.buildings = [null], nx = t.nx, nz = t.nz, C = t.cell;
   t.roof = new Int16Array(nx * nz); t.zone = new Float32Array(nx * nz);
   const inMap = (x, z, m = 16) => x > m && z > m && x < t.W - m && z < t.D - m;
   const put = (u, v, hx, hz, h, kind, val, solid, turn = 0) => {

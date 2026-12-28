@@ -28,7 +28,9 @@ export const PIECES = [
 ];
 export const PIECE = Object.fromEntries(PIECES.map(p => [p.id, p]));
 
+export const TRACKS = { gap: 4.4, cost: [0, 1, 1.6, 2.1], half: (n) => (n - 1) * 2.2 };       // side-by-side tracks: spacing, and what 1, 2 or 3 cost compared with one
 export const BUILD = {
+  RAMP: 1.9,          // in the city only a ramp at least this steep may touch the street
   SAMPLE: 4,          // spacing of track samples
   EASE: 24,           // length over which the slope changes at the start of a piece
   BRIDGE_AT: 5,       // rail this far above ground becomes a bridge
@@ -39,11 +41,15 @@ export const BUILD = {
   CONNECT_RANGE: 330,
 };
 // $ millions per world unit (10 m)
-export const COST = { ground: 0.03, earth: 0.0012, bridge: 0.12, bridgeH: 0.003, tunnel: 0.30, street: 0.06 };   // street: extra for surface track in the city
+export const COST = { ground: 0.03, earth: 0.0012, bridge: 0.12, bridgeH: 0.003, tunnel: 0.30, street: 0.45, stop: [2, 5, 9] };   // street: extra for a ramp through city streets
+
+// Local stops. reach: how near the line must pass. length: platform. grade, minR: how level and straight it must be. halt: seconds.
+export const STOP = { reach: 55, length: 62, width: 5.6, grade: 1.5, minR: 440, halt: 30 };
 
 // Vehicles. mass in tonnes, force in kN, power in kW, speed in km/h, len in world units.
 export const ENGINES = {
   consolidation: { name: 'Consolidation 2-8-0', tag: 'Pulls hardest', TE: 205, P: 1250, mass: 130, vmax: 75, len: 25.6 },
+  diesel:        { name: 'Road diesel', tag: 'Strong and steady', TE: 330, P: 2900, mass: 125, vmax: 110, len: 18.6 },
   pacific:       { name: 'Pacific 4-6-2', tag: 'Runs fastest', TE: 150, P: 1900, mass: 150, vmax: 120, len: 28.2 },
 };
 export const CARS = {
@@ -51,29 +57,32 @@ export const CARS = {
   boxcar:  { name: 'Boxcar', short: 'Boxcar', tare: 20, load: 60, pax: 0, len: 12.2 },
   logs:    { name: 'Log flat', short: 'Logs', tare: 20, load: 60, pax: 0, len: 12.6 },
   tank:    { name: 'Tank car', short: 'Tank', tare: 20, load: 60, pax: 0, len: 11.6 },
+  container: { name: 'Container car', short: 'Containers', tare: 18, load: 62, pax: 0, len: 13.4 },
   coach:   { name: 'Passenger coach', short: 'Coach', tare: 38, load: 0, pax: 60, len: 17.6 },
 };
 export const FREIGHT_CARS = ['hopper', 'boxcar', 'logs', 'tank'];
 
 export const TRAINS = {
-  steam: { name: 'Steam train', minR: 80, maxGrade: 4, costMul: 1, brake: 0.35, accel: 0.4, timeScale: 15, maxCars: 14 },
+  steam: { name: 'Steam train', minR: 80, maxGrade: 4, costMul: 1, brake: 0.35, accel: 0.4, timeScale: 15, maxCars: 18 },
   speed: { name: 'High-speed train', minR: 180, maxGrade: 3.5, costMul: 3, brake: 0.7, accel: 0.9, timeScale: 8, maxCars: 6,
            TE: 420, P: 13000, vmax: 320, endMass: 68, midMass: 52, endLen: 24, midLen: 21, paxMid: 90, paxEnd: 40 },
+  net: { name: 'Shared line', minR: 80, maxGrade: 4, costMul: 1.4, brake: .8, accel: .9, timeScale: 15, halts: true },      // track every train can use
+  local: { name: 'Local train', minR: 80, maxGrade: 5, costMul: 1.2, brake: 1.0, accel: 1.0, timeScale: 11, maxCars: 4, TE: 62, P: 620, vmax: 95, carMass: 38, carLen: 15, paxCar: 120, halts: true },     // TE and P per car: every car has motors
 };
 
 // W, D: map size. sit: lowest and highest a station may stand (start, end). seed: the map shown first.
 // chains: [x, width, pass floor height, peak size]. ridges: [x, width, low, high].
 export const ENVS = {
-  valley: { name: 'Willow Valley', level: 'Easy', blurb: 'Farmland, two rivers and two lines of hills.', from: 'Alder Mill', to: 'Fairhaven', seed: 7, W: 2400, D: 1100, look: 'valley', salt: 1, sit: [9, 17, 9, 20], rivers: [660, 1400] },
+  valley: { name: 'Willow Valley', level: 'Easy', blurb: 'Farmland, two rivers and two lines of hills.', from: 'Alder Mill', to: 'Fairhaven', seed: 7, W: 2400, D: 1100, look: 'valley', salt: 1, sit: [9, 17, 9, 20], rivers: [660, 1400], stops: [['Millers Cross', .21], ['Oakham', .42], ['Stony Ford', .73]] },
   mountain: { name: 'Granite Pass', level: 'Medium', blurb: 'A river gorge, a wall of peaks with one gap, then a last ridge.', from: 'Ironbridge', to: 'Summit Falls', seed: 3, W: 2400, D: 1100, look: 'mountain', salt: 2, sit: [9, 38, 9, 46], rivers: [505], chains: [[960, 270, 27, 1]], ridges: [[1660, 120, 12, 46]] },
-  city: { name: 'Harbor City', level: 'Hard', blurb: 'From quiet suburbs, over the river and into downtown. Towers will not move.', from: 'Maple Heights', to: 'Harbor Central', seed: 5, W: 2900, D: 1100, look: 'valley', salt: 3, sit: [10, 22, 13, 20], rivers: [1330], city: true, tunnelAt: 8 },
+  city: { name: 'Harbor City', level: 'Hard', blurb: 'From quiet suburbs, over the river and into downtown. Towers will not move.', from: 'Maple Heights', to: 'Harbor Central', seed: 5, W: 2900, D: 1100, look: 'valley', salt: 3, sit: [10, 22, 13, 20], rivers: [1330], city: true, tunnelAt: 8, stops: [['Maple Grove', .2], ['Riverside', .36], ['Park Hill', .6], ['Market Square', .77]] },
   ranges: { name: 'Twin Ranges', level: 'Expert', blurb: 'The long haul: two mountain walls and three river crossings.', from: 'Gold Creek', to: 'Far Haven', seed: 4, W: 3400, D: 1100, look: 'mountain', salt: 4, sit: [9, 38, 9, 44], rivers: [500, 1560, 2790], chains: [[950, 260, 27, 1], [2190, 290, 34, 1.05]], ridges: [] },
 };
 
 // Contract names and size. Time limits and budgets are in maps.js, measured from routes the surveyor found.
 export const JOBS = {
-  valley:   { freight: ['Coal for Fairhaven', 540], coach: ['The Market Day train', 300], speed: ['Valley Express'] },
-  mountain: { freight: ['Ore over the pass', 420], coach: ['The Summit Mail', 240], speed: ['Granite Bullet'] },
-  city:     { freight: ['Steel for the skyline', 480], coach: ['The Commuter Special', 300], speed: ['Downtown Direct'] },
-  ranges:   { freight: ['The Gold Creek haul', 360], coach: ['The Overland', 240], speed: ['Twin Peaks Flyer'] },
+  valley:   { freight: ['Coal for Fairhaven', 540], coach: ['The Market Day train', 300], speed: ['Valley Express'], local: ['The Village Local'] },
+  mountain: { freight: ['Ore over the pass', 420], coach: ['The Summit Mail', 240], speed: ['Granite Bullet'], diesel: ['Containers over the pass', 780] },
+  city:     { freight: ['Steel for the skyline', 480], coach: ['The Commuter Special', 300], speed: ['Downtown Direct'], local: ['Harbor City Local'], diesel: ['Boxes to the harbor', 900] },
+  ranges:   { freight: ['The Gold Creek haul', 360], coach: ['The Overland', 240], speed: ['Twin Peaks Flyer'], diesel: ['The long container train', 720] },
 };

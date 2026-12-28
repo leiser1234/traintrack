@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Kit, poly, lettering, canvasTex, MAT } from './kit.js';
+import { containerCar } from './diesel.js';
 import { truckKit, wheelsets, rollAll, coalHeap } from './steam.js';
 const DARK = '#26292b', GRAPH = '#3a3d40', STEEL = '#c3c8cc';
 
@@ -59,6 +60,7 @@ const make = {
     const t = l / 2 - 2.6; truckKit(k, t); truckKit(k, -t); g.add(k.build()); text(g, 'GRANITE & WILLOW', 5.2, .28, 3.13, w + .05, '#e2b04e'); return { group: g, bf: t, br: -t, update: rollAll(wheelsets(g, [t - .88, t + .88, -t - .88, -t + .88])) };
   },
 };
+make.container = containerCar(under, truckKit);
 const cache = {};
 export function buildCar(type, i = 0, livery) {                  // geometry is shared between copies
   const key = `${type}${i % 3}${type === 'coach' ? livery : ''}`, c = cache[key] ||= make[type](i % 3, livery), g = c.group.clone();

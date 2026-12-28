@@ -28,3 +28,7 @@ If it is slow, in this order: tree counts in `scenery.js`, shadow map 2048 to 10
 
 ## If you ever go native
 `src/core` is the whole game with no graphics. Port it first and check it against `tests/core.test.mjs`.
+
+## Added in 0.4
+- Saved games use `localStorage` (`src/core/save.js`). "Save to a file" uses a browser download and "Open a file" a file picker: a WebView needs a download listener and `onShowFileChooser` for those two buttons.
+- The New York map takes about 1.5 s to build on a desktop. Expect longer on the phone; it sits behind the "Drawing the coastline" screen.
