@@ -1,4 +1,4 @@
-import { WORLD, ENVS } from './config.js';
+import { WORLD, ENVS, SCALE } from './config.js';
 import { makeNoise, rng, smooth, lerp, clamp } from './noise.js';
 import { buildCity } from './city.js';
 import { placeStops } from './stops.js';
@@ -40,6 +40,8 @@ export class Terrain {
   }
   inCity(x, z) { if (!this.zone) return false; return this.plan.kindAt(x, z) === 2; }
   walled(x, z) { return !!this.plan && this.plan.walled(x, z); }
+  bld(id) { return this.buildings[id]; }
+  get scale() { return SCALE; }
   // Building standing in the way at this spot, if any (already widened to the clearance a train needs).
   building(x, z) {
     return this.plan ? this.plan.building(x, z) : null;
@@ -84,6 +86,7 @@ export function segDist(px, pz, ax, az, bx, bz) {
 }
 // Height of the land exactly as it is drawn (two flat triangles per cell), so that anything laid on it fits without gaps.
 export function surf(t, x, z) {
+  if (t.surf) return t.surf(x, z);
   const fx = clamp(x / t.cell, 0, t.nx - 1.001), fz = clamp(z / t.cell, 0, t.nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * t.nx + i, h = t.h, a = h[k], b = h[k + 1], c = h[k + t.nx], d = h[k + t.nx + 1];
   if ((i + j) & 1) return u + v <= 1 ? a + u * (b - a) + v * (c - a) : d + (1 - u) * (c - d) + (1 - v) * (b - d); return v >= u ? a + v * (c - a) + u * (d - c) : a + u * (b - a) + v * (d - b);
 }

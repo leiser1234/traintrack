@@ -59,6 +59,8 @@ Stars: arrive, meet the goal, stay in budget. Over budget is allowed, it just co
 ## Scale
 The world is a relief model: 1 unit = 10 m across and 4 m up, so hills look 2.5× taller than they are. Trains are drawn about 10× oversize. All numbers shown are real units. Change this only in `config.js`.
 
+New York and Open Country use 1 unit = 2.25 m across and 0.9 m up (`terrain.scale`), so trains, houses and city blocks are close to their real size and the cities have room for real slopes. A 3% climb gains 27 m in every km.
+
 ## Lands
 
 | Land | Level | Distance | What makes it hard |
@@ -116,6 +118,18 @@ Four stages on one shared railway (`src/core/services.js`): Newark Local, Bronx 
 | 3 | Passenger trains outside, freight in the middle, either way | ×2.1 |
 
 A rush hour is 60 counted minutes after a warm-up. "Late" is compared with the same trip on an empty railway.
+
+### Gateways
+- Each end of a real tunnel or bridge is a small station without platforms: 90 m of straight track at a set height that lines join from either side.
+- A tunnel shaft lies 8.7 units down, deep enough to go straight under the river. A bridge end stands high enough to clear the streets and the water.
+- They sit in each service's list of stops, so a line has to pass through them, but trains do not halt.
+- After joining one, the next line starts by itself on the other side.
+
+### Under water
+A tunnel may cross any river, on every map, once its rails are 7.2 units below the water (6.5 m in New York). Real river tunnels lie in the river bed just like this. The old rule asked for the full depth below the bed, a 12-unit drop right after Jersey City, and there was no room for it.
+
+### Open Country
+The same rules with the limits taken off: `free: true` on the stage, three levels at each town, towers still in the way. It is the place to try a crossing before paying for it in New York.
 
 ## Next ideas, roughly in order of value
 1. Stops and switches: serve a mine or a village on the way.

@@ -15,16 +15,16 @@ export class Way {
     steps.forEach(([e, dir], si) => {
       const R = dir > 0 ? e.runs : e.runs.slice().reverse(), me = role(e), prev = stn(si - 1), next = stn(si + 1); if (e.st !== undefined && calls.has(e.st)) this.halts.push({ st: e.st, mid: s + e.len / 2, name: net.stations[e.st].name });
       R.forEach((r, ri) => {
-        const s0 = s + (dir > 0 ? r.d0 : e.len - r.d1), s1 = s + (dir > 0 ? r.d1 : e.len - r.d0), M0 = dir > 0 ? r.M0 : r.M1, M1 = dir > 0 ? r.M1 : r.M0, own = offsetIn(r.n, me), oa = ri === 0 && prev ? offsetIn(4, role(prev[0])) : offsetIn(M0, me), ob = ri === R.length - 1 && next ? offsetIn(4, role(next[0])) : offsetIn(M1, me), L = Math.min(TAPER, (s1 - s0) / 2);
-        const lane = r.n === 1 || (r.n === 3 && me === 'freight') ? 'x' : (dir > 0 ? '+' : '-') + (r.n === 4 ? (me === 'stop' ? 'p' : 't') : ''); T.push({ s0, s1, key: `${r.id}${lane}`, bi: lane === 'x', e, dir, run: r });
+        const s0 = s + (dir > 0 ? r.d0 : e.len - r.d1), s1 = s + (dir > 0 ? r.d1 : e.len - r.d0), M0 = dir > 0 ? r.M0 : r.M1, M1 = dir > 0 ? r.M1 : r.M0, own = offsetIn(r.n, me), oa = ri === 0 && prev ? offsetIn(prev[0].S[0].n, role(prev[0])) : offsetIn(M0, me), ob = ri === R.length - 1 && next ? offsetIn(next[0].S[0].n, role(next[0])) : offsetIn(M1, me), L = Math.min(TAPER, (s1 - s0) / 2);
+        const lane = r.n === 1 || (r.n === 3 && me === 'freight') ? 'x' : (dir > 0 ? '+' : '-') + (r.n === 4 ? (me === 'stop' ? 'p' : 't') : ''); T.push({ s0, s1, key: `${r.id}${lane}`, bi: lane === 'x', e, dir, run: r, da: Math.abs(own - oa) > .1 ? L : 0, db: Math.abs(own - ob) > .1 ? L : 0 });      // da, db: how far from each end the train has moved over to its own rails
         const idx = []; for (let i = r.i0; i <= r.i1; i++) idx.push(i); if (dir < 0) idx.reverse();
         for (const i of idx) { const q = e.S[i], sq = s + (dir > 0 ? q.d : e.len - q.d); if (pts.length && sq - pts[pts.length - 1].s < .01) continue; let o = own; if (sq - s0 < L) o = oa + (own - oa) * smooth(0, 1, (sq - s0) / L); else if (s1 - sq < L) o = ob + (own - ob) * smooth(0, 1, (s1 - sq) / L);
           let th = q.th + (dir > 0 ? 0 : PI); if (th0 !== null) th += Math.round((th0 - th) / (2 * PI)) * 2 * PI; th0 = th; pts.push({ x: q.x - Math.sin(th) * o, z: q.z + Math.cos(th) * o, y: q.y, th, k: q.k * dir, g: q.g * dir, w: q.w, gy: q.gy, s: sq }); }
       }); s += e.len;
     });
-    this.len = s; this.i = 0; this.from = 0;
+    this.len = s; this.i = 0; this.from = 0; this.H = net.terrain.scale?.H || SCALE.H;
     // gates stand wherever the track changes hands: at every junction, throat, and change in the number of tracks
-    this.gates = []; for (let i = 0; i < T.length - 1; i++) { const a = T[i], b = T[i + 1], nd = a.e !== b.e ? (a.dir > 0 ? a.e.b : a.e.a) : null, node = nd ? nd.node : (net.g.mid ||= new Map()).get(this.midKey(a, b)) || this.newMid(net, a, b); const fwd = nd ? nd.side < 0 : a.dir > 0, ap = nd ? nd.node.apart : null; this.gates.push({ s: a.s1, stop: a.s1 - (ap ? ap[fwd ? -1 : 1] : 0), off: a.s1 + (ap ? ap[fwd ? 1 : -1] : 0), node, in: a.key, out: b.key, ea: a, eb: b, fwd, t: i + 1 }); }
+    this.gates = []; for (let i = 0; i < T.length - 1; i++) { const a = T[i], b = T[i + 1], nd = a.e !== b.e ? (a.dir > 0 ? a.e.b : a.e.a) : null, node = nd ? nd.node : (net.g.mid ||= new Map()).get(this.midKey(a, b)) || this.newMid(net, a, b); const fwd = nd ? nd.side < 0 : a.dir > 0, ap = nd ? nd.node.apart : null; this.gates.push({ s: a.s1, stop: a.s1 - Math.max(ap ? ap[fwd ? -1 : 1] : 0, a.db), off: a.s1 + Math.max(ap ? ap[fwd ? 1 : -1] : 0, b.da), over: a.db + b.da > 0, node, kind, in: a.key, out: b.key, ea: a, eb: b, fwd, t: i + 1 }); }
   }
   midKey(a, b) { return [a.run.id, b.run.id].sort().join('|'); }
   newMid(net, a, b) { const n = { id: this.midKey(a, b), claims: [], out: null }; net.g.mid.set(n.id, n); return n; }
@@ -40,16 +40,16 @@ export const specFor = (sv) => sv.kind === 'freight' ? specOf('steam', { engine:
 const lat = (node, side, e) => node.out?.[side]?.find(o => o[0] === e)?.[2] ?? 0;
 // Would these two moves through the same junction get in each other's way?
 function foul(a, b) {
-  if (a.in === b.in) return a.out !== b.out; if (a.out === b.out) return true; if (a.fwd === b.fwd) return true; const f = a.fwd ? a : b, r = a.fwd ? b : a; if (!f.node.out) return false; if ((f.eb.e !== r.ea.e && (f.eb.bi || r.ea.bi)) || (f.ea.e !== r.eb.e && (f.ea.bi || r.eb.bi))) return true;      // a track in the middle is in everybody's way until the lines have parted
+  if (a.in === b.in) return a.out !== b.out; if (a.out === b.out) return true; if (a.fwd === b.fwd) return true; if (a.over && b.over && a.kind === b.kind) return true; const f = a.fwd ? a : b, r = a.fwd ? b : a; if (!f.node.out) return false; if ((f.eb.e !== r.ea.e && (f.eb.bi || r.ea.bi)) || (f.ea.e !== r.eb.e && (f.ea.bi || r.eb.bi))) return true;      // a track in the middle is in everybody's way until the lines have parted
   return (f.eb.e !== r.ea.e && lat(f.node, 1, f.eb.e) < lat(f.node, 1, r.ea.e) - .5) || (f.ea.e !== r.eb.e && lat(f.node, -1, f.ea.e) < lat(f.node, -1, r.eb.e) - .5);
 }
 
 export class Sim {
   // services: { id, name, kind, stops: [station numbers], perHour, cars, offset (minutes), goal }
   constructor(net, services, { measure = 3600 } = {}) {
-    this.net = net; this.t = 0; this.trains = []; this.n = 0; this.state = 'run'; this.keys = new Map(); this.moved = 0; this.locks = new Map(); for (const n of net.graph().nodes.values()) n.claims = []; net.g.mid = new Map();
+    this.net = net; this.H = net.terrain.scale?.H || SCALE.H; this.t = 0; this.trains = []; this.n = 0; this.state = 'run'; this.keys = new Map(); this.moved = 0; this.locks = new Map(); for (const n of net.graph().nodes.values()) n.claims = []; net.g.mid = new Map();
     this.sv = services.map(s => {
-      const spec = specFor(s), calls = new Set(s.stops), there = net.route(s.stops); if (!there) return { ...s, open: false }; const back = there.slice().reverse().map(([e, d]) => [e, -d]); const dirs = [there, back].map((r, d) => { const way = new Way(net, r, s.kind, calls); return { way, free: 0, due: [], next: s.offset * 60 + (d ? 1800 / s.perHour : 0) }; });
+      const spec = specFor(s), calls = new Set(s.stops.filter(i => !net.stations[i].gate)), there = net.route(s.stops); if (!there) return { ...s, open: false }; const back = there.slice().reverse().map(([e, d]) => [e, -d]); const dirs = [there, back].map((r, d) => { const way = new Way(net, r, s.kind, calls); return { way, free: 0, due: [], next: s.offset * 60 + (d ? 1800 / s.perHour : 0) }; });
       for (const d of dirs) { const r = this.run(d.way, spec); let n = 0; while (r.state === 'run' && n++ < 20000) r.step(1); d.free = r.state === 'arrived' ? r.t : Infinity; d.why = r.state; }
       return { ...s, open: true, spec, dirs, stat: { done: 0, volume: 0, late: 0, worst: 0, held: 0, waits: {} } };
     });
@@ -89,7 +89,7 @@ export class Sim {
   step(dt) {
     if (this.state !== 'run') return; this.t += dt; this.mark(); this.reserved = new Map(); this.depart();
     for (const q of this.trains) {
-      const r = q.run, b = 2 * r.spec.T.brake * SCALE.H * .85, look = r.v * r.v / b * 1.25 + r.v * dt / 10 * 2 + 10; let cap = 999; const G = q.way.gates; q.why = null;
+      const r = q.run, b = 2 * r.spec.T.brake * this.H * .85, look = r.v * r.v / b * 1.25 + r.v * dt / this.H * 2 + 10; let cap = 999; const G = q.way.gates; q.why = null;
       if (r.state === 'run') {
         while (q.got < G.length && G[q.got].stop - r.s < look && !(r.goal < G[q.got].s && (r.halts.length === 0 || r.waiting <= 0 || r.waiting > 6))) if (!this.claim(q, q.got)) break;
         if (q.got < G.length) cap = Math.sqrt(b * Math.max(0, Math.max(G[q.got].stop, q.hold || 0) - r.s - 3)); const g = this.gap(q, r.s, look + 12); if (g < look + 12) { const c = Math.sqrt(b * Math.max(0, g - 7)); if (c < cap) { cap = c; q.why = this.who; } } r.cap = cap; const s0 = r.s; r.step(dt); if (r.s - s0 > .001) this.moved = this.t; else if (r.waiting <= 0) { q.stood = (q.stood || 0) + dt; const w = q.held?.by || q.why; if (w && this.t > this.warm) q.sv.stat.waits[w.sv.id] = (q.sv.stat.waits[w.sv.id] || 0) + dt; }

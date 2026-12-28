@@ -124,3 +124,40 @@ Reported: chopped road textures, streets to nowhere, ugly mounds and channels be
 - Layouts at 952×427 and 427×952 (Pixel 9 Pro size), with the new Banks / Walls button.
 - New York's plan takes about 4 s to work out on a slow test machine without a graphics card. Harbor City offers 11 random maps (each needs a fresh survey; run `npm run maps` with a higher number for more).
 - **Not tested by me:** a real phone, a real graphics card, or sound by ear.
+
+---
+# Step 10: New York five times larger, Open Country, gateways (0.6)
+
+**Asked for:** tunnels under rivers anywhere, Jersey City to Midtown possible, a New York map 5 times larger and more accurate with taller Manhattan towers, real tunnel and bridge ends to link up with, ten famous towers, Penn Station with Madison Square Garden, Grand Central, Manhattan stations underground and smaller for the island, a second large map with few rules, a zoom slider, zoom speed settings, and a brick wall where a tunnel stops.
+
+**Why Jersey City to Midtown could not be built.** Three causes: a tunnel had to be 12 units below the station before it reached the river, the map left under 1 km to do it in, and the map was squashed 18% north to south. Fixed by the new depth rule (`BUILD.TUBE`), the larger map, and the shafts of the Uptown Tubes as places to aim for.
+
+**The map (`src/data/nyc.js`, `core/region.js`, `core/big.js`)**
+- Shores from the New York borough boundaries and census tracts, New Jersey and upper Hudson shores from surveyed points. True in both directions, 27,000 x 19,200 units.
+- Outlines, districts and street lines are worked out once. Exact heights, street pictures and buildings are made per tile of 512 units, the first time anyone asks. Every tile gives the same result in any order.
+- Manhattan has its own street grid: 274 m between avenues, 80 m between streets.
+- **Problem:** about 60 streets ended in nothing. **Fix:** `trim()` leads them on to the next street or cuts them back.
+
+**Drawing (`render/bigland.js`, `render/marks.js`)**
+- The whole land is always there in a coarse form. Within about 1.5 km of the camera it is replaced tile by tile. A small picture tells the coarse land which tiles to leave out.
+- Tall buildings are drawn up to 15 km away, so the skyline is there from New Jersey.
+- Track is built in slices of about 1 km near the camera, and only changed slices are rebuilt.
+- The opening cut for the railway (`earth.js`) is a window that follows the camera.
+- **Problem:** land and water flickered from high up. **Fix:** the camera's near limit grows with distance.
+
+**The surveyor** got lost on long routes and took up to three minutes. Fixes: long pieces while the goal is far, a penalty for running past the platform, streets looked up in small squares, and several short searches with different patience (`plans()` in `auto.js`). Most stretches now take under 2 seconds.
+
+**Signals.** The new gateways showed two faults that were already there. Two freight trains could touch where two tracks meet a stretch with three. A short stretch of double track could trap two trains on a single line. Trains now wait back from the place where the tracks move over, and a gateway has as many tracks as the lines that meet there.
+
+**Tunnel ends** are a brick wall with a buffer, underground stations too.
+
+**Saves:** New York lines and stars are cleared once, because the map changed. Opened stages stay open. Open Country has its own save.
+
+## Tested
+- 47 tests (`npm test`). New ones: true distances, ten places that must be land or water, gateways, landmarks, a tunnel under five different stretches of water, Jersey City to Penn Station laid piece by piece, Open Country services.
+- Jersey City to Penn Station also laid in Chrome through the game's own buttons: three lines, six pieces.
+- All four stages three stars with the surveyor's network. All 17 contracts in Chrome.
+- An old 0.5 save loads, and lines are kept after a reload.
+- Layouts at 952x427, 427x952, 1280 and 1400 wide.
+- New York takes about 6 s to work out on a slow test machine.
+- **Not tested by me:** a real phone, a real graphics card, or sound by ear.

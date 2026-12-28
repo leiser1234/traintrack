@@ -3,7 +3,7 @@ import { Path } from './track.js';
 import { clamp } from './noise.js';
 
 const G = 9.81, ROLL = 0.004, CURVE = 0.7;             // CURVE/R(m): standard curve resistance rule
-export const curveSpeed = (R) => 4.47 * Math.sqrt(R * SCALE.H);          // km/h for a radius in world units
+export const curveSpeed = (R, H = SCALE.H) => 4.47 * Math.sqrt(R * H);          // km/h for a radius in world units
 
 // Turn a workshop consist into something with mass and muscle.
 export function specOf(trainId, consist) {
@@ -22,7 +22,7 @@ export function specOf(trainId, consist) {
 }
 function done(s) { let o = 0, m = 0; for (const c of s.v) { c.off = o; o += c.len; m += c.mass; } s.len = o; s.mass = m; return s; }
 
-const resistAt = (p) => slopeToGrade(p.g) / 100 + (Math.abs(p.k) > 1e-6 ? CURVE / (SCALE.H / Math.abs(p.k)) : 0);
+const resistAt = (p, H = SCALE.H) => slopeToGrade(p.g) / 100 + (Math.abs(p.k) > 1e-6 ? CURVE / (H / Math.abs(p.k)) : 0);
 
 // Heaviest freight that can restart anywhere on this line. The worst train-length of track decides it.
 export function maxLoad(path, engineId = 'consolidation') {
@@ -39,37 +39,38 @@ export function maxLoad(path, engineId = 'consolidation') {
 
 export class Run {
   constructor(path, spec, { stop = true, halts = [] } = {}) {
+    this.H = path.H || SCALE.H;                             // metres in one world unit on this map
     this.path = path; this.spec = spec; this.s = path.from - 8; this.v = 0; this.t = 0; this.state = 'run'; this.top = 0; this.stuck = 0;
     this.stop = stop ? path.len - 14 : path.len; this.o = {};
     const P = path.pts, n = P.length, lim = new Float32Array(n);
-    for (let i = 0; i < n; i++) lim[i] = Math.min(spec.vmax, Math.abs(P[i].k) > 1e-6 ? curveSpeed(1 / Math.abs(P[i].k)) : 999) / 3.6;
+    for (let i = 0; i < n; i++) lim[i] = Math.min(spec.vmax, Math.abs(P[i].k) > 1e-6 ? curveSpeed(1 / Math.abs(P[i].k), this.H) : 999) / 3.6;
     this.free = lim; this.end = stop; this.halts = halts.slice(); this.waiting = 0; this.k = 0; this.aim();
   }
   // Speed limits back from the next place to stop: a platform if there is one, otherwise the terminus.
   aim() {
-    const P = this.path.pts, n = P.length, lim = this.lim = Float32Array.from(this.free), b = 2 * this.spec.T.brake * SCALE.H, to = this.goal = this.halts.length ? this.halts[0].s : this.stop;
+    const P = this.path.pts, n = P.length, lim = this.lim = Float32Array.from(this.free), b = 2 * this.spec.T.brake * this.H, to = this.goal = this.halts.length ? this.halts[0].s : this.stop;
     if (this.end || this.halts.length) for (let i = n - 1; i >= 0 && P[i].s > to; i--) lim[i] = 0;
     for (let i = n - 2; i >= 0; i--) lim[i] = Math.min(lim[i], P[i].s <= to && P[i + 1].s > to && (this.end || this.halts.length) ? Math.sqrt(b * (to - P[i].s)) : Math.sqrt(lim[i + 1] ** 2 + b * (P[i + 1].s - P[i].s)));
   }
   limit() {
     const P = this.path.pts; let i = this.k;
     while (i < P.length - 2 && P[i + 1].s < this.s) i++; this.k = i;
-    if (P[i + 1].s > this.goal && (this.end || this.halts.length)) return Math.min(this.free[i], Math.sqrt(2 * this.spec.T.brake * Math.max(0, this.goal - this.s) * SCALE.H) + .12);
-    const b = this.lim[i + 1], ds = Math.max(0, P[i + 1].s - this.s) * SCALE.H;
+    if (P[i + 1].s > this.goal && (this.end || this.halts.length)) return Math.min(this.free[i], Math.sqrt(2 * this.spec.T.brake * Math.max(0, this.goal - this.s) * this.H) + .12);
+    const b = this.lim[i + 1], ds = Math.max(0, P[i + 1].s - this.s) * this.H;
     return Math.min(Math.sqrt(b * b + 2 * this.spec.T.brake * ds), Math.max(this.lim[i], b));
   }
   step(dt) {
     if (this.state !== 'run') return;
     if (this.waiting > 0) { this.waiting -= dt; this.t += dt; this.v = this.a = this.effort = 0; if (this.waiting <= 0) { this.halts.shift(); this.at = null; this.aim(); } return; }
     const { spec, path, o } = this; let R = 0;
-    for (const c of spec.v) { path.at(this.s - c.off - c.len / 2, o); R += c.mass * G * (ROLL + resistAt(o)); }
+    for (const c of spec.v) { path.at(this.s - c.off - c.len / 2, o); R += c.mass * G * (ROLL + resistAt(o, this.H)); }
     R += .0006 * spec.drag * this.v * this.v;                                  // kN
     this.grade = slopeToGrade(path.at(this.s - spec.len / 2, o).g);
     const target = Math.min(this.limit(), this.cap ?? 999), TE = Math.min(spec.TE, spec.P / Math.max(this.v, .5));
     let a = (TE - R) / spec.mass; this.effort = 1;
     if (this.v + a * dt > target) { a = clamp((target - this.v) / dt, -spec.T.brake * 1.6, a); this.effort = clamp((a * spec.mass + R) / TE, 0, 1); }
     a = Math.min(a, spec.T.accel);
-    this.a = a; this.v = Math.max(0, this.v + a * dt); this.s += this.v * dt / SCALE.H; this.t += dt; this.top = Math.max(this.top, this.v * 3.6);
+    this.a = a; this.v = Math.max(0, this.v + a * dt); this.s += this.v * dt / this.H; this.t += dt; this.top = Math.max(this.top, this.v * 3.6);
     if (this.halts.length && this.s >= this.halts[0].s - .35) { this.v = 0; this.at = this.halts[0]; this.waiting = STOP.halt; return; }
     if (this.s >= this.stop - .4) { this.state = 'arrived'; this.v = 0; }
     else if (this.v < .15 && (TE - R) <= 0) { this.stuck += dt; if (this.stuck > 6) { this.state = 'stalled'; this.stallGrade = this.grade; } }

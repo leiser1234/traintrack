@@ -7,7 +7,6 @@ import { buildRails, disposeRails } from './rails.js'; import { buildStop } from
 // map lines that show through the ground, name boards, and every train.
 const LAY = [null, [0], [-2.2, 2.2], [-4.4, 0, 4.4], [-6.6, -2.2, 2.2, 6.6]], TAPER = 34;
 const CMAP = { [GROUND]: '#f7e6b4', [BRIDGE]: '#8fd3ff', [TUNNEL]: '#e79a5c' };
-let uid = 0;
 // Melt all plain meshes that share a material into one, so a long line costs a handful of draw calls.
 function squash(g) {
   g.updateMatrixWorld(true); const by = new Map(), gone = []; g.traverse(o => { if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material) || o.renderOrder) return; const a = Object.keys(o.geometry.attributes).sort().join(), k = o.material.uuid + a + o.castShadow; let l = by.get(k); if (!l) by.set(k, l = []); l.push(o); });
@@ -18,7 +17,6 @@ function squash(g) {
 export class NetView {
   constructor(world, net) { this.w = world; this.net = net; this.made = new Map(); this.group = new THREE.Group(); this.over = new THREE.Group(); this.tags = new THREE.Group(); this.cars = new THREE.Group(); world.scene.add(this.group, this.over, this.tags, this.cars); this.uw = { value: 2 }; this.pool = []; this.live = new Map(); this.boxes(); }
   // ---- track ----
-  key(e) { const id = (p) => (p.uid ||= ++uid), f = (n, s) => `${n.M}:${Math.round(n.apart[s])}:${n.out[s].map(o => o[0].st ?? id(o[0].line.pieces[o[0].k0])).join('_')}`; return (e.st !== undefined ? `s${e.st}@${this.net.kind(e.st)},${this.net.yOf(e.st)}` : e.line.pieces.slice(e.k0, e.k1 + 1).map(id).join('.')) + `|${f(e.a.node, e.a.side)}|${f(e.b.node, e.b.side)}`; }
   strands(e) {                                                  // the centre line of every track on this edge, with the switches where the number changes
     const out = [], S = e.S, P = (i, o, t) => { const q = S[i]; return { ...q, h: 0, at: q.d, x: q.x - Math.sin(q.th) * o, z: q.z + Math.cos(q.th) * o }; };
     for (const r of e.runs) {
@@ -39,15 +37,25 @@ export class NetView {
       for (const q of near) q.hl = grow(q, start ? q.d : e.len - q.d); const last = start ? near[near.length - 1] : near[0]; if (last) walls.push({ q: last, dir: start ? 1 : -1, W: last.hl, holes: under.map(([o, od]) => { const p = o.S.reduce((a, b) => Math.abs((od > 0 ? b.d : o.len - b.d) - ap) < Math.abs((od > 0 ? a.d : o.len - a.d) - ap) ? b : a); return [-(p.x - last.x) * Math.sin(last.th) + (p.z - last.z) * Math.cos(last.th), p.y - last.y, TRACKS.half(o.runs[od > 0 ? 0 : o.runs.length - 1].n)]; }) });
     } return walls;
   }
+  // Every edge is cut into slices of a few hundred units. A slice is built when the camera comes near, and only rebuilt when it changed.
   sync() {
-    const g = this.net.graph(), keep = new Map(), all = []; for (const e of g.edges) {
-      const k = this.key(e); let m = this.made.get(k); if (!m) {
-        const S = this.wide(e), walls = this.cavern(e, S), end = (a) => a.node.out[-a.side]?.some(([o, d]) => (d > 0 ? o.S[0] : o.S[o.S.length - 1]).w === TUNNEL) || a.node.out[a.side].length > 1, o = m = new THREE.Group(), hall = e.st !== undefined && this.net.kind(e.st) === TUNNEL; o.add(buildRails(S, { metro: true, mountain: false, halls: hall ? [[-1, e.len + 1]] : [], land: this.w.terrain, lanes: this.strands(e), openA: end(e.a), openB: end(e.b), walls }));
-        if (e.st !== undefined) { const st = this.net.stations[e.st]; if (!st.yard) { const path = this.path(S), d = e.len / 2; for (const c of [d]) { const p = buildStop(path, { d: c, from: c - STOP.length / 2, to: c + STOP.length / 2, w: S[0].w }, st.name, st.city ? -17 : -15); o.add(p); } } } squash(o); o.userData.S = S; this.group.add(o);
-      } else this.made.delete(k); keep.set(k, m); if (e.st !== undefined && !this.net.stations[e.st].yard && !this.net.busyStation(e.st) && this.net.level[e.st] === null) m.visible = false; else { m.visible = true; all.push(...m.userData.S, { x: -999, z: -999, w: 9 }); }
+    const g = this.net.graph(), all = [], T = this.w.terrain, want = this.want = new Map(); for (const e of g.edges) {
+      const st = e.st !== undefined ? this.net.stations[e.st] : null; if (st && !st.yard && !this.net.busyStation(e.st) && (this.net.level[e.st] === null || st.gate)) continue;
+      const S = this.wide(e), walls = this.cavern(e, S), lanes = this.strands(e), n = S.length, open = (a) => a.node.out[-a.side]?.some(([o, d]) => (d > 0 ? o.S[0] : o.S[o.S.length - 1]).w === TUNNEL) || a.node.out[a.side].length > 1, blind = (a) => !a.node.out[-a.side]?.length && a.node.out[a.side].length === 1, hall = st && !st.gate && this.net.kind(e.st) === TUNNEL; all.push(...S, { x: -999, z: -999, w: 9 });
+      const same = (i) => S[i - 1].w === S[i].w && S[i + 1].w === S[i].w && !S[i].skip === !S[i + 1].skip && !S[i].hl === !S[i + 1].hl && !S[i].skip === !S[i - 1].skip && !S[i].hl === !S[i - 1].hl; for (let i0 = 0; i0 < n - 1;) {
+        let i1 = st || n - i0 < 150 ? n - 1 : i0 + 110; while (i1 < n - 1 && !same(i1)) i1++; if (n - i1 < 20) i1 = n - 1; const a = i0, b = i1, A = a > 0, B = b < n - 1, oA = A || open(e.a), oB = B || open(e.b), bA = !A && blind(e.a), bB = !B && blind(e.b); let h = (oA ? 1 : 0) + (oB ? 2 : 0) + (bA ? 4 : 0) + (bB ? 8 : 0) + (hall ? 16 : 0) + b - a; const mix = (v) => { h = Math.imul(h ^ (Math.round(v * 64) | 0), 16777619) ^ (h >>> 13); }; for (let i = a; i <= b; i++) { const q = S[i]; mix(q.x); mix(q.y); mix(q.z); mix(q.w * 3 + (q.wl ? 1 : 0) + (q.skip ? 7 : 0)); mix(q.h); if (q.hl) mix(q.hl); }
+        const d0 = S[a].d, d1 = S[b].d, W = walls.filter(w => w.q.d >= d0 && w.q.d <= d1), L = lanes.map(l => l.filter(p => p.at >= d0 - .01 && p.at <= d1 + .01)).filter(l => l.length > 1); mix(L.length + W.length * 9); for (const l of L) { mix(l[0].x); mix(l[0].z); mix(l[l.length - 1].x); mix(l[l.length - 1].z); } const m = S[(a + b) >> 1], key = `${a}|${m.x.toFixed(1)}|${m.z.toFixed(1)}|${h}`;
+        want.set(key, { x: m.x, z: m.z, R: (d1 - d0) / 2, make: () => { const o = new THREE.Group(); o.add(buildRails(S.slice(a, b + 1), { metro: true, mountain: false, halls: hall ? [[-1, e.len + 1]] : [], land: T, lanes: L.map(l => l.map(p => ({ ...p, at: p.at - d0 }))), openA: oA, openB: oB, blindA: bA, blindB: bB, walls: W })); if (st && !st.yard && !st.gate) { const c = e.len / 2; o.add(buildStop(this.path(S), { d: c, from: c - STOP.length / 2, to: c + STOP.length / 2, w: S[0].w }, st.name, st.house ? 30 : st.city ? -17 : -15)); } return squash(o); } }); i0 = i1;
+      }
     }
-    for (const m of this.made.values()) { this.group.remove(m); disposeRails(m); } this.made = keep; for (const s of this.net.stations) if (!s.yard) { const p = this.net.port(s.i, 'b'); for (let d = 0; d <= 140; d += 10) all.push({ x: p.x - Math.cos(p.th) * d, z: p.z - Math.sin(p.th) * d, y: s.y, w: 7, h: 8 }); }
-    this.w.ground.carve(all.filter(q => q.w !== 7), this.net.lines.flatMap(l => l.pieces.flatMap(p => (p.streets || []).map(c => ({ ...c, h: TRACKS.half(p.n) }))))); this.w.scenery.clear(all.filter(q => q.w === 7), this.net.razed(), this.w.ground.earth); this.lines(g);
+    const keep = []; for (const s of this.net.stations) if (!s.yard) { const p = this.net.port(s.i, 'b'); for (let d = 0; d <= s.len; d += 10) keep.push({ x: p.x - Math.cos(p.th) * d, z: p.z - Math.sin(p.th) * d, h: s.gate ? 0 : 8 }); }
+    for (const [k, m] of this.made) if (!want.has(k)) { this.group.remove(m); disposeRails(m); this.made.delete(k); }
+    this.w.ground.carve(all, this.net.lines.flatMap(l => l.pieces.flatMap(p => (p.streets || []).map(c => ({ ...c, h: TRACKS.half(p.n) }))))); this.w.scenery.clear(keep, this.net.razed()); this.lines(g); if (this.cam) this.near(this.cam, true);
+  }
+  // Build what the camera can see, let go of what it left behind.
+  near(c, all) {
+    this.cam = { x: c.x, y: c.y, z: c.z }; if (!this.want) return; const m = (q) => Math.max(0, Math.hypot(q.x - c.x, q.z - c.z) - q.R) + Math.max(0, c.y - 150) * .5, t0 = performance.now(), todo = []; for (const [k, q] of this.want) { const d = m(q), had = this.made.get(k); if (had) { if (d > 2000) { this.group.remove(had); disposeRails(had); this.made.delete(k); } } else if (d < 1500) todo.push([d, k, q]); }
+    todo.sort((a, b) => a[0] - b[0]); for (const [, k, q] of todo) { const o = q.make(); this.made.set(k, o); this.group.add(o); if (!all && performance.now() - t0 > 5) break; }
   }
   path(S) { return { pts: S.map(q => ({ ...q, s: q.d })), from: 0, len: S[S.length - 1].d, at(s, o = {}) { s = clamp(s, 0, this.len); let i = 0; while (i < S.length - 2 && S[i + 1].d < s) i++; const a = S[i], b = S[i + 1], t = clamp((s - a.d) / (b.d - a.d || 1), 0, 1); for (const k of ['x', 'y', 'z', 'th', 'h', 'g']) o[k] = a[k] + (b[k] - a[k]) * t; o.w = a.w; o.k = a.k; o.s = s; return o; } }; }
   // ---- map lines: always the same width on screen, and visible through hills and streets ----
@@ -59,7 +67,7 @@ export class NetView {
   // ---- boards and handles ----
   board(name, sub, color, on) { return canvasTex(512, 150, (x, w, h) => { x.fillStyle = on ? 'rgba(11,36,29,.95)' : 'rgba(11,36,29,.82)'; x.beginPath(); x.roundRect(4, 4, w - 8, h - 8, 28); x.fill(); x.lineWidth = 7; x.strokeStyle = color; x.stroke(); x.fillStyle = '#f3ead6'; x.textAlign = 'center'; x.textBaseline = 'middle'; let s = 66; x.font = `700 ${s}px "Barlow Condensed"`; while (x.measureText(name).width > w - 50) x.font = `700 ${--s}px "Barlow Condensed"`; x.fillText(name, w / 2, sub ? 54 : h / 2 + 3); if (sub) { x.fillStyle = color; x.font = '600 38px "Barlow Condensed"'; x.fillText(sub, w / 2, 110); } }); }
   signs(need) {                                                 // name boards. need: station number -> { sub, color }
-    for (const o of [...this.tags.children]) { this.tags.remove(o); if (!o.userData.keep) o.material.dispose(); } this.bt ||= new Map(); this.net.stations.forEach((s, i) => { const n = need.get(i); if (!n) return; const k = s.name + n.sub + n.color; let t = this.bt.get(k); if (!t) this.bt.set(k, t = this.board(s.name, n.sub, n.color)); const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, fog: false })); o.scale.set(.135, .0395, 1); o.center.set(.5, -1.5); o.position.set(s.x - (s.yard ? Math.cos(s.th) * 90 : 0), Math.max(s.y, this.net.yOf(i)) + 6, s.z - (s.yard ? Math.sin(s.th) * 90 : 0)); o.renderOrder = 16; o.userData.board = 1; this.tags.add(o); });
+    for (const o of [...this.tags.children]) { this.tags.remove(o); if (!o.userData.keep) o.material.dispose(); } this.bt ||= new Map(); this.net.stations.forEach((s, i) => { const n = need.get(i); if (!n) return; const k = s.name + (s.side || '') + n.sub + n.color; let t = this.bt.get(k); if (!t) this.bt.set(k, t = this.board(s.name, n.sub || s.side || '', n.color)); const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, fog: false })); const q = s.gate ? .72 : 1; o.userData.q = q; o.scale.set(.135 * q, .0395 * q, 1); o.center.set(.5, -1.5); o.position.set(s.x - (s.yard ? Math.cos(s.th) * 90 : 0), Math.max(s.y, this.net.yOf(i)) + 6, s.z - (s.yard ? Math.sin(s.th) * 90 : 0)); o.renderOrder = 16; o.userData.board = 1; this.tags.add(o); });
   }
   dots(list, tex) { for (const p of list) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex[p.tex] || tex.mark, sizeAttenuation: false, depthTest: false, fog: false })); m.position.set(p.x, p.y + .6, p.z); m.scale.setScalar(p.size || .017); m.renderOrder = 18; m.userData.minor = p.t === 'joint' && !p.held; this.tags.add(m); } }
   // ---- trains ----
@@ -76,6 +84,6 @@ export class NetView {
     this.bx.count = n; this.bx.instanceMatrix.needsUpdate = true; if (this.bx.instanceColor) this.bx.instanceColor.needsUpdate = true; this.pt.geometry.setDrawRange(0, k); gp.needsUpdate = gc.needsUpdate = true; this.pt.visible = far;
   }
   frame(dist, build, close) {
-    const f = clamp(1900 / dist, .62, 1); this.tags.visible = !close; for (const o of this.tags.children) { if (o.userData.board) o.scale.set(.135 * f, .0395 * f, 1); else if (o.userData.minor) o.visible = dist < 2300; } this.uw.value = Math.max(.7, dist * .0034); if (this.lm) this.lm.uniforms.uA.value = clamp((dist - 240) / 700, build ? .2 : 0, .75); }
+    const f = clamp(2600 / dist, .5, 1); this.tags.visible = !close; for (const o of this.tags.children) { if (o.userData.board) { const q = o.userData.q * f; o.scale.set(.135 * q, .0395 * q, 1); if (o.userData.q < 1) o.visible = dist < 7000; } else if (o.userData.minor) o.visible = dist < 2300; } this.uw.value = Math.max(.7, dist * .0034); if (this.lm) this.lm.uniforms.uA.value = clamp((dist - 240) / 700, build ? .2 : 0, .75); }
   dispose() { for (const m of this.live.values()) m.group.parent?.remove(m.group); this.live.clear(); }
 }

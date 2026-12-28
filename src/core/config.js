@@ -27,6 +27,9 @@ export const PIECES = [
   curve('tr', 'Tight curve', 90, 30, 1),
 ];
 export const PIECE = Object.fromEntries(PIECES.map(p => [p.id, p]));
+// On the very large maps every piece also comes two, four and eight times as long, with curves as much wider: 'l@4'.
+export const REACH = [1, 2, 4, 8];
+export const pieceOf = (id) => PIECE[id] ||= ((q, n) => ({ ...PIECE[q], id, base: q, reach: +n, len: PIECE[q].len * n, ...(PIECE[q].R ? { R: PIECE[q].R * n } : {}) }))(...id.split('@'));
 
 export const TRACKS = { gap: 4.4, cost: [0, 1, 1.6, 2.1], half: (n) => (n - 1) * 2.2 };       // side-by-side tracks: spacing, and what 1, 2 or 3 cost compared with one
 export const BUILD = {
@@ -35,6 +38,7 @@ export const BUILD = {
   EASE: 24,           // length over which the slope changes at the start of a piece
   BRIDGE_AT: 5,       // rail this far above ground becomes a bridge
   TUNNEL_AT: 10,      // rail this far below ground becomes a tunnel
+  TUBE: 7.2,          // a tunnel this far below the water may cross any river: from there it lies as a sunk tube
   WATER_CLEAR: 5,     // rail must clear water by this much
   MAX_BRIDGE: 75,
   GRADE_STEP: 0.5,

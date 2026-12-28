@@ -1,4 +1,4 @@
-import { WORLD, BUILD, COST, EARTH, TRACKS, PIECES, PIECE, TRAINS, SCALE, gradeToSlope, slopeToGrade } from './config.js';
+import { WORLD, BUILD, COST, EARTH, TRACKS, PIECES, pieceOf, TRAINS, SCALE, gradeToSlope, slopeToGrade } from './config.js';
 import { clamp } from './noise.js';
 import { serve } from './stops.js';
 
@@ -51,7 +51,7 @@ function nearStreet(p, terrain, half) { const d = Math.abs(p.y - p.gy); if (!ter
 // rough: a quick guess for comparing slopes, without the finer points of walls and clearances.
 function works(samples, terrain, mul, already, n = 1, wall = false, rough = false) {
   const half = TRACKS.half(n), flat = half ? [0, half, -half] : [0], ramp = gradeToSlope(BUILD.RAMP);
-  for (const p of samples) { if (p.gy === undefined) { p.gy = terrain.at(p.x, p.z); if (terrain.plan) { p.ic = terrain.inCity(p.x, p.z); p.wz = terrain.walled(p.x, p.z); p.bc = terrain.building(p.x, p.z); } } const d = p.y - p.gy; p.w = d < -terrain.tunnelAt ? TUNNEL : p.gy < WORLD.WATER + .3 || d > BUILD.BRIDGE_AT ? BRIDGE : GROUND; }
+  for (const p of samples) { if (p.gy === undefined) { p.gy = terrain.at(p.x, p.z); if (terrain.plan) { p.ic = terrain.inCity(p.x, p.z); p.ib = terrain.offStreet ? terrain.offStreet(p.x, p.z) : p.ic; p.wz = terrain.walled(p.x, p.z); p.bc = terrain.building(p.x, p.z); } } const d = p.y - p.gy; p.w = d < -terrain.tunnelAt || (p.gy < WORLD.WATER + .3 && p.y <= WORLD.WATER - BUILD.TUBE) ? TUNNEL : p.gy < WORLD.WATER + .3 || d > BUILD.BRIDGE_AT ? BRIDGE : GROUND; }
   tidy(samples); for (const p of samples) p.wl = p.w === GROUND && (wall || !!p.wz || (!rough && nearStreet(p, terrain, half))); if (terrain.plan && !rough) { for (let i = 0, a = samples.map(p => p.wl); i < samples.length; i++) if (!a[i] && samples[i].w === GROUND && (a[i - 1] || a[i - 2] || a[i + 1] || a[i + 2])) samples[i].wl = true; for (let i = 0; i < samples.length;) { const p = samples[i]; let j = i; while (j < samples.length - 1 && samples[j + 1].w === p.w && samples[j + 1].wl === p.wl) j++; if (p.w === GROUND && !p.wl && j - i < 5 && ((i && samples[i - 1].wl) || samples[j + 1]?.wl)) for (let k = i; k <= j; k++) samples[k].wl = true; i = j + 1; } }      // no scraps of bank between walls
   let cost = 0, bridge = 0, tunnel = 0, bad = null, maxH = 0, land = 0, razed = null;
   for (let i = 0; i < samples.length; i++) {
@@ -59,7 +59,7 @@ function works(samples, terrain, mul, already, n = 1, wall = false, rough = fals
     if (p.w !== TUNNEL && p.y < WORLD.WATER + BUILD.WATER_CLEAR && (wet || p.w === BRIDGE || p.y < 1.5)) bad = 'Too low over water';
     if (d > BUILD.MAX_BRIDGE) bad = 'Too high above the ground';
     if (p.x < 12 || p.z < 12 || p.x > terrain.W - 12 || p.z > terrain.D - 12) bad = 'Off the edge of the map';
-    if (p.w === GROUND && Math.abs(p.g) < ramp && i && i < samples.length - 1 && p.ic) bad = 'In the city, run above or below the street'; let sides = flat; if (!rough && p.w === GROUND && terrain.roof) { const e = spread(p, half) - 2.6; sides = e > half + 7 ? [0, e, -e, e / 2, -e / 2] : [0, e, -e]; }
+    if (p.w === GROUND && Math.abs(p.g) < ramp && i && i < samples.length - 1 && p.ib) bad = terrain.big ? 'In Manhattan, run above or below the street' : 'In the city, run above or below the street'; let sides = flat; if (!rough && p.w === GROUND && terrain.roof) { const e = spread(p, half) - 2.6; sides = e > half + 7 ? [0, e, -e, e / 2, -e / 2] : [0, e, -e]; }
     if (p.w !== TUNNEL && terrain.roof) for (const o of sides) {                  // buildings: fly over them, tunnel under them, or pay to clear them
       const b = o ? terrain.building(p.x - Math.sin(p.th) * o, p.z + Math.cos(p.th) * o) : p.bc; if (b && p.y - 2.5 < b.top && (b.kind !== 'road' || p.y > b.y - 9)) { if (b.solid) bad = b.kind === 'road' ? 'Hits the road bridge' : 'Runs into a tower'; else if (!already?.has(b.id) && !(razed ||= new Set()).has(b.id)) { razed.add(b.id); land += b.val; } }
     }
@@ -100,7 +100,8 @@ function fitGrade(arcs, pose, terrain, train, soft, mode = 'fit') {
   const look = []; for (let i = 0; i <= 4; i++) look.push(terrain.at(e.x + Math.cos(e.th) * i * 18, e.z + Math.sin(e.th) * i * 18));
   const ahead = look.reduce((a, b) => a + Math.max(b, WORLD.WATER + BUILD.WATER_CLEAR + 1), 0) / look.length;
   let want = 0; if (mode !== 'fit') { const sl = gradeToSlope(max) * .72; want = mode === 'under' ? 1e9 : -1e9;
-    for (let s = 0; s <= 460; s += 20) { const gy = terrain.at(e.x + Math.cos(e.th) * s, e.z + Math.sin(e.th) * s); want = mode === 'under' ? Math.min(want, gy - terrain.tunnelAt - 2.2 + s * sl) : Math.max(want, Math.max(gy, 0) + BUILD.BRIDGE_AT + 2.5 - s * sl); } }
+    for (let s = 0; s <= 460; s += 20) { const gy = terrain.at(e.x + Math.cos(e.th) * s, e.z + Math.sin(e.th) * s); want = mode === 'under' ? Math.min(want, (gy < WORLD.WATER + .3 ? WORLD.WATER - BUILD.TUBE - 1 : gy - terrain.tunnelAt - 2.2) + s * sl) : Math.max(want, Math.max(gy, 0) + BUILD.BRIDGE_AT + 2.5 - s * sl); }
+    if (mode === 'under' && pose.aim && pose.aim.y < pose.y + 1) want = Math.min(want, pose.aim.y + Math.max(0, Math.hypot(pose.aim.x - e.x, pose.aim.z - e.z) - 60) * sl * .55); }      // a deep station or shaft ahead: be down there in time
   let best = 0, bs = Infinity; const rough = !!terrain.plan, test = (G) => {
     profile(S, pose.y, pose.g, gradeToSlope(G));
     const w = works(S, terrain, train.costMul, undefined, 1, false, rough); let miss = Math.abs(e.y - ahead), extra = 0;
@@ -141,6 +142,7 @@ export function biarc(a, b) {
   const A = arc(a.x, a.z, t1x, t1z, jx, jz), B0 = arc(b.x, b.z, -t2x, -t2z, jx, jz);
   return [A, { len: B0.len, k: -B0.k }];
 }
+const reachOf = (t) => t.big ? 1000 : BUILD.CONNECT_RANGE;      // how far a line can join up in one go
 const LINK = { id: 'link', name: 'Join both ends', kind: 'join' };
 export const flip = (p) => ({ x: p.x, z: p.z, y: p.y, th: p.th + Math.PI, g: -(p.g || 0) });      // the same spot, facing the other way
 const CONNECT = { id: 'join', name: 'Join the station', kind: 'join' };
@@ -149,13 +151,13 @@ export function makeConnect(pose, B, terrain, train, already, n = 1, trust = fal
     let why = null; for (const y of B.levels.slice().sort((a, b) => Math.abs(a - pose.y) - Math.abs(b - pose.y))) { const c = makeConnect(pose, { ...B, y, levels: null }, terrain, train, already, n, false, wall); if (c && !c.why) return c; why ||= c; } return why;
   }
   const dist = Math.hypot(B.x - pose.x, B.z - pose.z);
-  if (dist > BUILD.CONNECT_RANGE || dist < 4) return null;
+  if (dist > reachOf(terrain) || dist < 4) return null;
   const arcs = biarc(pose, B);
-  if (!arcs || arcs.some(a => !(a.len > 0) || a.len > 500 || Math.abs(a.k * a.len) > 2.2)) return { why: 'Turn to face the station' };
+  if (!arcs || arcs.some(a => !(a.len > 0) || a.len > reachOf(terrain) * 1.6 || Math.abs(a.k * a.len) > 2.2)) return { why: 'Turn to face the station' };
   const L = arcs[0].len + arcs[1].len, R = Math.min(...arcs.map(a => a.k ? 1 / Math.abs(a.k) : Infinity));
   if (R < train.minR) return { why: 'Too sharp a turn to join from here' };
   const T = Math.min(BUILD.EASE, L * .4), g1 = B.g || 0, g = (B.y - pose.y - (pose.g + g1) * T / 2) / (L - T);
-  if (Math.abs(slopeToGrade(g)) > train.maxGrade + .01) return { why: `Station is ${Math.round(Math.abs(B.y - pose.y) * SCALE.V)} m ${B.y > pose.y ? 'above' : 'below'} you. Too steep to join` };
+  if (Math.abs(slopeToGrade(g)) > train.maxGrade + .01) return { why: `Station is ${Math.round(Math.abs(B.y - pose.y) * terrain.scale.V)} m ${B.y > pose.y ? 'above' : 'below'} you. Too steep to join` };
   const S = walk(pose, arcs, BUILD.SAMPLE);
   profile(S, pose.y, pose.g, g, g1);
   const p = finish(CONNECT, S, terrain, train, { G: slopeToGrade(g), joins: true, n, wall }, already);
@@ -173,7 +175,7 @@ function turn(q, from, last) {
 export class Track {
   constructor(terrain, trainId) {
     this.terrain = terrain; this.train = TRAINS[trainId]; this.trainId = trainId; this.front = []; this.tail = []; this.side = 'front'; this.lv = null;
-    this.start = { ...terrain.A, g: 0 }; this.wall = false; this.n = 1;       // n = how many tracks the next piece gets
+    this.start = { ...terrain.A, g: 0 }; this.wall = false; this.reach = 1; this.n = 1;       // n = how many tracks the next piece gets
   }
   get pieces() { return this.side === 'front' ? this.front : this.tail; }
   set pieces(v) { if (this.side === 'front') this.front = v; else this.tail = v; }
@@ -206,8 +208,9 @@ export class Track {
     return false;
   }
   piece(id, grade, soft, n = this.n, wall = this.wall) {
+    if (this.reach > 1 && !id.includes('@')) id += `@${this.reach}`;
     if (grade === 'fit' && this.terrain.zone) { const h = this.head, x = h.x + Math.cos(h.th) * 90, z = h.z + Math.sin(h.th) * 90; if (this.terrain.inCity(h.x, h.z) || this.terrain.inCity(x, z)) grade = h.y < this.terrain.at(h.x, h.z) - 4 ? 'under' : 'over'; }      // in town, Fit keeps to the level you are on
-    const p = makePiece(PIECE[id], this.head, grade, this.terrain, this.train, soft, this.razed(), n, wall);
+    const p = makePiece(pieceOf(id), this.aim ? { ...this.head, aim: this.aim } : this.head, grade, this.terrain, this.train, soft, this.razed(), n, wall);
     if (!p.blocked && this.laid.length > 1 && this.clash(p)) p.blocked = 'Runs into your own track';
     return p;
   }
@@ -273,14 +276,14 @@ export class Track {
   list(l) { const N = (p) => p.n + (p.wall ? 10 : 0); return l.map(p => p.src ? ['rev', p.src.G, N(p), [p.end.x, p.end.z, p.end.th, p.end.y, p.end.g], p.src.id, p.joins ? 1 : 0] : p.def.id === 'link' ? ['link', 0, N(p), [p.end.x, p.end.z, p.end.th, p.end.y, p.end.g]] : p.joins ? ['join', 0, N(p)] : N(p) > 1 ? [p.def.id, p.G, N(p)] : [p.def.id, p.G]); }
   restore(list) {
     if (!Array.isArray(list)) { this.lv = list.lv; this.side = 'front'; this.restore(list.f); this.side = 'back'; this.restore(list.b); this.side = list.side || 'front'; return; }
-    const now = this.wall; for (const [id, G, code = 1, e, was, last] of list) {                   // code: tracks, plus 10 for retaining walls
+    const now = this.wall, far = this.reach; this.reach = 1; for (const [id, G, code = 1, e, was, last] of list) {                   // code: tracks, plus 10 for retaining walls
       const n = code % 10, wall = this.wall = code >= 10;
-      if (id === 'rev') { const a = flip({ x: e[0], z: e[1], th: e[2], y: e[3], g: e[4] }); this.pieces.push(turn(makePiece(PIECE[was], a, G, this.terrain, this.train, 1.5, this.razed(), n, wall), a, last)); continue; }
+      if (id === 'rev') { const a = flip({ x: e[0], z: e[1], th: e[2], y: e[3], g: e[4] }); this.pieces.push(turn(makePiece(pieceOf(was), a, G, this.terrain, this.train, 1.5, this.razed(), n, wall), a, last)); continue; }
       if (id === 'link') { const p = makeConnect(this.head, { x: e[0], z: e[1], th: e[2], y: e[3], g: e[4] }, this.terrain, this.train, this.razed(), n, true, wall); if (!p || p.why) break; p.joins = false; p.def = LINK; this.pieces.push(p); continue; }
       const p = id === 'join' ? this.connect(n) : this.piece(id, G, undefined, n);
       if (!p || p.why || p.blocked) break;
       this.pieces.push(p);
-    } this.wall = now;
+    } this.wall = now; this.reach = far;
   }
   totals() {
     const t = { len: 0, climb: 0, drop: 0, cost: 0, bridge: 0, tunnel: 0, steep: 0, minR: Infinity, razed: 0 };

@@ -9,7 +9,8 @@ const modern = (old) => {                                // bring progress from 
   if (!old.v || old.v < 2) { delete old.stars; delete old.tracks; delete old.budgets; delete old.seeds; old.v = 2; }   // the maps changed size in version 0.2
   if (old.v === 2) { for (const k of ['tracks', 'stars', 'budgets']) for (const id in old[k] || {}) if (id.startsWith('city-')) delete old[k][id]; old.v = 3; }      // 0.4: city lines must run above or below the street
   if (old.v === 3) { for (const k of ['tracks', 'stars', 'budgets']) for (const id in old[k] || {}) if (id.startsWith('city-')) delete old[k][id]; if (old.net) old.net = { ...old.net, track: null, stars: [] }; old.v = 4; }      // 0.5: Harbor City and New York have new streets, and some stations moved. Opened stages stay open.
-  return { stars: {}, tracks: {}, consist: {}, budgets: {}, seen: {}, sound: true, seeds: {}, ...old };
+  if (old.v === 4) { if (old.net) old.net = { ...old.net, track: null, stars: [], last: null, stage: 0, open: Math.min(3, old.net.open || 0) }; if (old.seen) for (const k of ['na', 'nb', 'nc', 'nj']) delete old.seen[k]; old.v = 5; }      // 0.6: New York is five times as large, so its old lines no longer lie anywhere sensible
+  return { stars: {}, tracks: {}, consist: {}, budgets: {}, seen: {}, sound: true, seeds: {}, zoom: { pinch: 1, wheel: 1 }, ...old };
 };
 export const DEFAULTS = {
   freight: { engine: 'consolidation', livery: 'black', cars: ['hopper', 'hopper', 'boxcar', 'logs', 'tank', 'hopper', 'boxcar', 'hopper', 'tank'] },
@@ -28,4 +29,4 @@ export class Save {
   toText() { return JSON.stringify({ game: 'TrainTracks', at: Date.now(), d: this.d }); }
   fromText(t) { let o; try { o = JSON.parse(t); } catch { return false; } if (o?.game !== 'TrainTracks' || !o.d || typeof o.d !== 'object' || Array.isArray(o.d)) return false; this.keepAs('Before the last load', 'auto'); this.d = modern(o.d); this.put(); return true; }
 }
-const summary = (d) => { const st = Object.values(d.stars || {}).reduce((a, b) => a + b, 0) + (d.net?.stars || []).reduce((a, b) => a + (b || 0), 0), n = d.net?.track?.lines?.length || 0, t = Object.values(d.tracks || {}).filter(q => Array.isArray(q) ? q.length : q).length; return [`${st} star${st === 1 ? '' : 's'}`, t ? `${t} contract line${t === 1 ? '' : 's'}` : '', n ? `New York: ${n} line${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(', '); };
+const summary = (d) => { const st = Object.values(d.stars || {}).reduce((a, b) => a + b, 0) + (d.net?.stars || []).reduce((a, b) => a + (b || 0), 0), n = d.net?.track?.lines?.length || 0, o = d.open?.track?.lines?.length || 0, t = Object.values(d.tracks || {}).filter(q => Array.isArray(q) ? q.length : q).length; return [`${st} star${st === 1 ? '' : 's'}`, t ? `${t} contract line${t === 1 ? '' : 's'}` : '', n ? `New York: ${n} line${n === 1 ? '' : 's'}` : '', o ? `Open Country: ${o} line${o === 1 ? '' : 's'}` : ''].filter(Boolean).join(', '); };

@@ -1,6 +1,5 @@
-import { TRACKS, BUILD, COST, TRAINS, PIECE } from './config.js';
+import { TRACKS, BUILD, COST, TRAINS } from './config.js';
 import { Track, makePiece, makeConnect, GROUND, BRIDGE, TUNNEL } from './track.js';
-import { PLATFORM, YARD } from './region.js';
 import { runSurvey, survey } from './planner.js';
 
 // A railway of many lines. A line starts at a station or at a joint of another line, and ends the same way.
@@ -35,19 +34,20 @@ export class Line extends Track {
 
 export class Net {
   constructor(terrain) { this.terrain = terrain; this.stations = terrain.stations; this.clear(); }
-  clear() { this.lines = []; this.level = this.stations.map(s => s.yard ? 0 : null); this.next = 1; this.touch(); }
+  clear() { this.lines = []; this.level = this.stations.map(s => s.levels.length === 1 ? 0 : null); this.next = 1; this.touch(); }
   touch() { this.grid = null; this.g = null; this.rz = null; this.ver = (this.ver || 0) + 1; }
   line(id) { return this.lines.find(l => l.id === id); }
   // ---- places where a line can begin or end ----
-  yOf(i) { const s = this.stations[i]; return s.levels[this.level[i] ?? (s.city ? 1 : 0)]; }
-  port(st, end) { const s = this.stations[st], d = s.yard ? 0 : (end === 'a' ? -1 : 1) * PLATFORM / 2; return { x: s.x + Math.cos(s.th) * d, z: s.z + Math.sin(s.th) * d, y: this.yOf(st), th: end === 'a' ? s.th + PI : s.th, g: 0 }; }       // heading out of the station
+  yOf(i) { const s = this.stations[i]; return s.levels[this.level[i] ?? this.usual(i)]; }
+  usual(i) { const s = this.stations[i]; return s.levels.length === 1 ? 0 : s.levels.length === 3 ? 1 : s.city ? 1 : 0; }      // the level shown before one is chosen
+  port(st, end) { const s = this.stations[st], d = s.yard ? 0 : (end === 'a' ? -1 : 1) * s.len / 2; return { x: s.x + Math.cos(s.th) * d, z: s.z + Math.sin(s.th) * d, y: this.yOf(st), th: end === 'a' ? s.th + PI : s.th, g: 0 }; }       // heading out of the station
   leave(r) { if (r.st !== undefined) return this.port(r.st, r.end); const e = this.line(r.line).pieces[r.k].end; return r.dir > 0 ? { ...e } : flip(e); }
   arrive(r) {                                            // poses a line may take when it ends here (a station can offer two levels)
     if (r.st === undefined) { const e = this.line(r.line)?.pieces[r.k]?.end; return e ? [r.dir > 0 ? { ...e } : flip(e)] : []; }
     const s = this.stations[r.st], p = flip(this.port(r.st, r.end)), fixed = r.lv ?? this.level[r.st]; return (fixed === null ? s.levels.map((y, lv) => lv) : [fixed]).map(lv => ({ ...p, y: s.levels[lv], lv }));
   }
   targets(line, h) {
-    const out = [], c = Math.cos(h.th), s = Math.sin(h.th), see = (x, z) => { const dx = x - h.x, dz = z - h.z, d = Math.hypot(dx, dz); return d > 6 && d < BUILD.CONNECT_RANGE && dx * c + dz * s > 0 ? d : 0; };
+    const out = [], c = Math.cos(h.th), s = Math.sin(h.th), see = (x, z) => { const dx = x - h.x, dz = z - h.z, d = Math.hypot(dx, dz); return d > 6 && d < (this.terrain.big ? 1000 : BUILD.CONNECT_RANGE) && dx * c + dz * s > 0 ? d : 0; };
     this.stations.forEach((q, st) => { for (const end of q.yard ? ['b'] : ['a', 'b']) { if (line.from.st === st && (line.from.end === end || line.pieces.length < 3)) continue; const p = this.port(st, end), d = see(p.x, p.z); if (d && Math.cos(p.th + PI - h.th) > -.55) out.push([d - 200, { st, end }]); } });
     for (const l of this.lines) if (l !== line && l.id !== line.id) l.pieces.forEach((p, k) => { if (p.joins || (line.from.line === l.id && line.from.k === k)) return; const d = see(p.end.x, p.end.z); if (d) for (const dir of [1, -1]) if (Math.cos(p.end.th + (dir > 0 ? 0 : PI) - h.th) > .1) { const open = k === l.pieces.length - 1; if (open && dir > 0) continue; out.push([open ? d - 100 : d, { line: l.id, k, dir, ...(open ? { open } : {}) }]); } });
     return out.sort((a, b) => a[0] - b[0]).slice(0, 14).map(o => o[1]);
@@ -61,7 +61,7 @@ export class Net {
   hash() {
     if (this.grid) return this.grid; const G = this.grid = new Map(), put = (x, z, y, h, id, at = 0) => { const k = Math.round(x / 16) * 4096 + Math.round(z / 16); let l = G.get(k); if (!l) G.set(k, l = []); l.push(x, z, y, h, id, at); };
     for (const l of this.lines) { const a = l.start, b = l.done ? l.pieces[l.pieces.length - 1].end : null, own = (s) => Math.hypot(s.x - a.x, s.z - a.z) < NEAR ? l.from.line || 0 : b && Math.hypot(s.x - b.x, s.z - b.z) < NEAR ? l.to?.line || 0 : 0; for (const p of l.pieces) for (const s of p.samples) put(s.x, s.z, s.y, TRACKS.half(p.n), l.id, own(s)); }
-    this.stations.forEach((s, i) => { const y = this.yOf(i), L = s.yard ? YARD : PLATFORM, o = s.yard ? -YARD : -PLATFORM / 2; if (this.level[i] === null) return; for (let d = 0; d <= L; d += 5) put(s.x + Math.cos(s.th) * (o + d), s.z + Math.sin(s.th) * (o + d), y, s.yard ? 2.2 : 10, -1 - i); }); return G;
+    this.stations.forEach((s, i) => { const y = this.yOf(i), L = s.len, o = s.yard ? -L : -L / 2; if (this.level[i] === null) return; for (let d = 0; d <= L; d += 5) put(s.x + Math.cos(s.th) * (o + d), s.z + Math.sin(s.th) * (o + d), y, s.yard || s.gate ? 2.2 : 10, -1 - i); }); return G;
   }
   hit(p, line, ref) {
     const G = this.hash(), h = TRACKS.half(p.n), A = line.start, B = ref ? this.arrive(ref)[0] : null;
@@ -90,15 +90,15 @@ export class Net {
     while (left.length) { const go = left.filter(q => q.from.line === undefined || (this.line(q.from.line)?.pieces.length > q.from.k)); if (!go.length) break; for (const q of go) { const l = new Line(this, q.id, q.from); this.lines.push(l); const P = q.p.filter(p => p[0] !== 'join'); Track.prototype.restore.call(l, P); this.touch(); if (q.to && l.pieces.length === P.length) joins.push([l, q.to, q.p[q.p.length - 1][2]]); } left = left.filter(q => !go.includes(q)); }
     for (const [l, to, n] of joins) { if (to.line !== undefined && !this.line(to.line)?.pieces[to.k]) continue; l.to = to; const c = l.connect(n); if (c && !c.why) l.pieces.push(c); else l.to = null; this.touch(); }
   }
-  totals() { const t = { len: 0, cost: 0, bridge: 0, tunnel: 0, razed: this.razed().size, track: 0 }; for (const l of this.lines) for (const p of l.pieces) { t.len += p.len; t.cost += p.cost - p.land; t.bridge += p.bridge; t.tunnel += p.tunnel; t.track += p.len * p.n; } for (const b of this.razed()) t.cost += this.terrain.buildings[b].val; this.stations.forEach((s, i) => { if (this.busyStation(i) && !s.yard) t.cost += this.kind(i) === TUNNEL ? 26 : this.kind(i) === BRIDGE ? 14 : 6; }); return t; }
-  kind(i) { const s = this.stations[i]; return s.yard ? GROUND : this.level[i] === null ? (s.city ? BRIDGE : GROUND) : s.levels[this.level[i]] < s.y - 1 ? TUNNEL : s.levels[this.level[i]] > s.y + 1 ? BRIDGE : GROUND; }
+  totals() { const t = { len: 0, cost: 0, bridge: 0, tunnel: 0, razed: this.razed().size, track: 0 }; for (const l of this.lines) for (const p of l.pieces) { t.len += p.len; t.cost += p.cost - p.land; t.bridge += p.bridge; t.tunnel += p.tunnel; t.track += p.len * p.n; } for (const b of this.razed()) t.cost += this.terrain.bld(b).val; this.stations.forEach((s, i) => { if (this.busyStation(i) && !s.yard && !s.gate) t.cost += this.kind(i) === TUNNEL ? 26 : this.kind(i) === BRIDGE ? 14 : 6; }); return t; }
+  kind(i) { const s = this.stations[i]; const y = this.yOf(i); return s.yard ? GROUND : y < s.y - 1 ? TUNNEL : y > s.y + 1 ? BRIDGE : GROUND; }
 
   // ---- the graph ----
   graph() {
     if (this.g) return this.g; const nodes = new Map(), edges = [], node = (id, pose) => { let n = nodes.get(id); if (!n) nodes.set(id, n = { id, x: pose.x, z: pose.z, y: pose.y, th: pose.th, out: { 1: [], '-1': [] }, claims: [], M: 1 }); return n; };
     const portNode = (st, end) => { const p = this.port(st, 'b'), q = this.port(st, end); return node(`S${st}${end}`, { ...q, th: p.th }); }, jointNode = (l, k) => node(`L${l.id}:${k}`, l.pieces[k].end);
     const add = (S, a, b, o) => { const e = { id: edges.length, S, a, b, len: S[S.length - 1].d, ...o }; edges.push(e); a.node.out[a.side].push([e, 1]); b.node.out[b.side].push([e, -1]); a.node.M = Math.max(a.node.M, S[0].n); b.node.M = Math.max(b.node.M, S[S.length - 1].n); return e; };
-    this.stations.forEach((s, st) => { const w = this.kind(st), L = s.yard ? YARD : PLATFORM, p = this.port(st, 'b'), S = [], n = 4; for (let i = 0; i <= L / 5; i++) { const d = i * 5; S.push({ x: p.x - Math.cos(p.th) * (L - d), z: p.z - Math.sin(p.th) * (L - d), y: p.y, th: p.th, g: 0, k: 0, w, gy: s.y - .55, d, n }); } const a = s.yard ? node(`S${st}a`, { ...S[0] }) : portNode(st, 'a'); add(S, { node: a, side: 1 }, { node: portNode(st, 'b'), side: -1 }, { st }); });
+    this.stations.forEach((s, st) => { const w = this.kind(st), L = s.len, p = this.port(st, 'b'), S = [], n = s.gate ? this.lines.reduce((m, l) => l.pieces.length ? Math.max(m, l.from.st === st ? l.pieces[0].n : 0, l.to?.st === st ? l.pieces[l.pieces.length - 1].n : 0) : m, 0) || 2 : 4; for (let i = 0; i <= L / 5; i++) { const d = i * 5; S.push({ x: p.x - Math.cos(p.th) * (L - d), z: p.z - Math.sin(p.th) * (L - d), y: p.y, th: p.th, g: 0, k: 0, w, gy: s.y - .55, d, n }); } const a = s.yard ? node(`S${st}a`, { ...S[0] }) : portNode(st, 'a'); add(S, { node: a, side: 1 }, { node: portNode(st, 'b'), side: -1 }, { st }); });
     const at = (r) => r.st !== undefined ? { node: portNode(r.st, r.end), side: r.end === 'a' ? -1 : 1 } : { node: jointNode(this.line(r.line), r.k), side: r.dir };
     for (const l of this.lines) {
       if (!l.pieces.length) continue; let a = at(l.from), S = [], d = 0, k0 = 0; l.pieces.forEach((p, k) => {
@@ -124,9 +124,9 @@ export class Net {
     } return null;
   }
   // The surveyor lays a whole line from here to a station (or from a joint). Used by the button, the tests and the budgets.
-  *lay(line, ref, { maxUp = 3, nodes = 2600, level, tries = 3 } = {}) {
+  *lay(line, ref, { maxUp = 3, nodes = 2600, level, tries = 3, greed } = {}) {
     let B = this.arrive(ref); if (level !== undefined && ref.st !== undefined && this.level[ref.st] === null) B = B.filter(b => b.lv === level); if (!B.length) return null; const T = { ...B[0], levels: B.length > 1 ? B.map(b => b.y) : null };
-    const near = (p) => this.hit(p, line, Math.hypot(p.end.x - T.x, p.end.z - T.z) < 400 ? ref : null), r = yield* survey(this.terrain, 'net', { from: line.head, to: T, onward: null, maxUp, budgetNodes: nodes, tries, block: near }); if (!r) return null;
+    line.reach = 1; const near = (p) => { p.n = line.n; return this.hit(p, line, Math.hypot(p.end.x - T.x, p.end.z - T.z) < 400 ? ref : null); }, r = yield* survey(this.terrain, 'net', { from: line.head, to: T, onward: null, maxUp, budgetNodes: nodes, tries, lanes: line.n, block: near, greed: greed || (this.terrain.big ? 2 : 1.15) }); if (!r) return null;
     for (const q of r.pieces) { let p; if (q.joins) { line.to = ref.st === undefined ? ref : { ...ref, lv: B.reduce((a, b) => Math.abs(b.y - q.end.y) < Math.abs(a.y - q.end.y) ? b : a).lv }; p = line.connect(line.n); if (!p || p.why) { line.to = null; return { short: p?.why || 'no join' }; } } else { p = line.piece(q.def.id, q.G, 1.5); if (p.blocked) return { short: p.blocked }; } line.add(p); } return { cost: r.cost };
   }
 }

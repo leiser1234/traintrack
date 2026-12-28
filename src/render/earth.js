@@ -52,15 +52,24 @@ export function headwall(T, p, dir, col = C.stone) {
   const g = new THREE.Group(); for (const b of [bag, cope]) { const m = b.mesh(M.wall, true); if (m) g.add(m); } return g;
 }
 
+// On a very large map only the land round the camera is worked on, one window of this size at a time.
+export const WINDOW = 4096;
 export class Earth {
   constructor(T, renderer, noise) {
-    this.t = T; this.r = renderer; this.group = new THREE.Group(); materials(noise); const k = 2; this.mask = new THREE.WebGLRenderTarget(Math.ceil(T.W / k), Math.ceil(T.D / k), { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
-    this.mm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true, uniforms: { uS: { value: new THREE.Vector2(T.W, T.D) } }, vertexShader: 'attribute vec2 aD; varying vec2 vD; uniform vec2 uS; void main(){ vD = aD; gl_Position = vec4(position.xz / uS * 2. - 1., 0., 1.); }', fragmentShader: 'varying vec2 vD; void main(){ gl_FragColor = vec4((clamp(min(vD.x, vD.y), -8., 8.) + 8.) / 16.); }' });
+    this.t = T; this.r = renderer; this.group = new THREE.Group(); materials(noise); const w = T.big ? WINDOW : T.W, d = T.big ? WINDOW : T.D; this.box = new THREE.Vector4(0, 0, w, d); this.mask = new THREE.WebGLRenderTarget(Math.ceil(w / 2), Math.ceil(d / 2), { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+    this.mm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true, uniforms: { uS: { value: this.box } }, vertexShader: 'attribute vec2 aD; varying vec2 vD; uniform vec4 uS; void main(){ vD = aD; gl_Position = vec4((position.xz - uS.xy) / uS.zw * 2. - 1., 0., 1.); }', fragmentShader: 'varying vec2 vD; void main(){ gl_FragColor = vec4((clamp(min(vD.x, vD.y), -8., 8.) + 8.) / 16.); }' });
     this.ms = new THREE.Scene(); this.mq = new THREE.Mesh(new THREE.BufferGeometry(), this.mm); this.mq.frustumCulled = false; this.ms.add(this.mq); this.cam = new THREE.OrthographicCamera(); this.paint([], []);
   }
   paint(p, d) { const g = this.mq.geometry; g.dispose(); const n = this.mq.geometry = new THREE.BufferGeometry(); n.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); n.setAttribute('aD', new THREE.Float32BufferAttribute(d, 2)); this.mq.visible = p.length > 0; const r = this.r, old = r.getRenderTarget(), c = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(), s = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.setRenderTarget(this.mask); r.setClearColor(0, 0); r.clear(); r.render(this.ms, this.cam); r.setRenderTarget(old); r.setClearColor(c, a); r.shadowMap.autoUpdate = s; }
   // samples: every line one after another; a jump or a sample with w > 2 starts a new one. crossings: from track.js
-  build(samples, crossings = []) {
+  // On a large map the full lists are kept, and look() works on what is near.
+  build(samples, crossings = []) { if (!this.t.big) return this.make(samples, crossings); this.all = [samples, crossings]; if (this.last) this.look(this.last.x, this.last.z, true); }
+  look(x, z, now) {
+    if (!this.all) { this.last = { x, z }; return false; } if (!now && this.last && Math.hypot(x - this.last.x, z - this.last.z) < 800) return false; this.last = { x, z };
+    const h = WINDOW / 2, near = (s) => Math.abs(s.x - x) < h - 60 && Math.abs(s.z - z) < h - 60, out = []; let on = false; this.box.set(x - h, z - h, WINDOW, WINDOW);
+    for (const s of this.all[0]) { if (s.w > 2 || !near(s)) { if (on) out.push({ x: -999, z: -999, w: 9 }); on = false; } else { out.push(s); on = true; } } this.make(out, this.all[1].filter(near)); return true;
+  }
+  make(samples, crossings) {
     for (const o of [...this.group.children]) { this.group.remove(o); o.traverse(q => { if (q.isInstancedMesh) q.dispose(); else q.geometry?.dispose(); }); }
     const T = this.t, soil = new Bag(), wall = new Bag(), flat = new Bag(), mp = [], md = [], lines = []; let cur = null; for (const s of samples) { if (s.w > 2) { cur = null; continue; } const l = cur?.[cur.length - 1]; if (l && Math.hypot(l.x - s.x, l.z - s.z) < .01) continue; if (!l || Math.hypot(l.x - s.x, l.z - s.z) > 24) lines.push(cur = []); cur.push(s); }
     // where each ground-level line runs, so that neighbours share the land between them

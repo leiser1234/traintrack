@@ -37,3 +37,9 @@ If it is slow, in this order: tree counts in `scenery.js`, shadow map 2048 to 10
 - Towns are planned when the map loads (`src/core/plan.js`). See the load times in the build log, and expect several times longer on the phone.
 - The opening cut for the railway is a render target with one red channel and MAX blending. That is standard WebGL2, so any phone with a current WebView has it.
 - The street picture is 2,701 × 1,651 dots for New York, well under the usual 4,096 limit.
+
+## Added in 0.6
+- New York and Open Country are worked out when they open: about 6 s on a slow desktop, so expect longer on the phone. It runs once per visit, behind a message.
+- Heaviest case is now a low view over Midtown: about 1.5 million triangles and 400 draw calls with shadows. If it is slow, lower `NEAR_IN`, `NEAR_OUT` and `SKY_IN` in `render/bigland.js` first.
+- Tiles are made at up to 5 ms a frame. A fast flight over Manhattan can show towers appearing.
+- Street pictures: 140 of 257 x 257 dots for the coarse land, plus one for each near tile.

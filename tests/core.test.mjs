@@ -74,7 +74,7 @@ test('named saves: keep, load, undo a load, delete, and move by file', async () 
 });
 
 // ---- the town plan, and what the railway does to it ----
-const towns = () => [new Terrain('city', 5), new Region()], dist = (x, z, r) => { let d = 1e9; for (let i = 1; i < r.pts.length; i++) d = Math.min(d, segDist(x, z, ...r.pts[i - 1], ...r.pts[i])); return d; };
+const towns = () => [new Terrain('city', 5)], dist = (x, z, r) => { let d = 1e9; for (let i = 1; i < r.pts.length; i++) d = Math.min(d, segDist(x, z, ...r.pts[i - 1], ...r.pts[i])); return d; };
 test('every street leads somewhere: both ends meet another street, a big bridge, or the edge of the map', () => {
   for (const t of towns()) { let loose = 0, n = 0; for (const r of t.plan.roads) { const a = r.pts[0], b = r.pts.at(-1); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1) continue; for (const [x, z] of [a, b]) { n++; if (x < 25 || z < 25 || x > t.W - 25 || z > t.D - 25) continue; if (t.plan.roads.some(o => o !== r && dist(x, z, o) < o.hw + r.hw + 3) || t.bridges.some(q => Math.hypot(q.x - x, q.z - z) < q.len + 12)) continue; loose++; } } assert.ok(n > 100); assert.equal(loose, 0, `${loose} of ${n} ends`); }
 });
