@@ -132,6 +132,11 @@ A rush hour is 60 counted minutes after a warm-up. "Late" is compared with the s
 - `terrain.keep()` marks ground that takes tunnels only.
 - Six planes fly a fixed round (`render/places.js`): in over the bay, land, taxi, wait at the gate, taxi, take off.
 
+### Major junctions
+- Four stations have eight tracks: two to run through, six with platforms. Any number of lines can join at either end.
+- A train that has to go back the way it came stops, waits 45 seconds, and leaves from the same platform.
+- The limit is then the track outside. Lines that share one pair of tracks still share it.
+
 ### Gateways
 - Each end of a real tunnel or bridge is a small station without platforms: 90 m of straight track at a set height that lines join from either side.
 - A tunnel shaft lies 8.7 units down, deep enough to go straight under the river. A bridge end stands high enough to clear the streets and the water.
@@ -143,6 +148,17 @@ A tunnel may cross any river, on every map, once its rails are 7.2 units below t
 
 ### Open Country
 The same rules with the limits taken off: `free: true` on the stage, three levels at each town, towers still in the way. It is the place to try a crossing before paying for it in New York.
+
+### Brick arch bridges
+- One bit in a piece (`EDGE.brick` in `core/config.js`), next to the one for walls. A save stores tracks + 10 for walls + 20 for brick, so old saves read the same.
+- Steel is the default. The choice in the tray starts at steel on every visit to a map.
+- `render/viaduct.js` draws piers down to the ground, arches between them with stone edges, and a row of lights along each arch.
+
+### The Road North
+- `core/north.js` holds the places with their heights. The land between is worked out from them, with ranges on top and one long spur up to the North Pole. Villages have houses only, no town blocks, so the line can stay on the ground.
+- `core/village.js` is the plan of the North Pole village, and `render/pole.js` draws it. It is an original design. All its buildings are solid: track cannot be laid through them.
+- `render/winter.js` puts snow on whatever faces the sky, lights the windows, and draws all small lights in one call. Other maps are not affected.
+- No people wait at the stops here, and there are none in the village.
 
 ## Next ideas, roughly in order of value
 1. Stops and switches: serve a mine or a village on the way.

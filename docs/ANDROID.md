@@ -49,3 +49,8 @@ If it is slow, in this order: tree counts in `scenery.js`, shadow map 2048 to 10
 - The tray wraps into rows, and its real height is passed to the style sheet as `--tray`. Checked at 952 x 427 and 427 x 952.
 - In a tunnel the land is drawn only through the exit, so those views are lighter than before.
 - `Sim.ahead()` runs the railway forward when the train you follow starts to wait. If that causes a hitch on the phone, lower its limit of 1500 seconds.
+
+## Added in 0.9
+- The Road North draws about 1 million triangles in the North Pole village and 1.4 million over a large village. Small lights are points in a few draw calls. If the phone struggles, draw fewer lights on the great tree first (`tree` in `render/pole.js`).
+- Do not put `local/` into the app. It is for one computer only.
+- In portrait the camera may pull back further, so that the whole line fits.

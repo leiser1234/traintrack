@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Ground } from './ground.js'; import { Scenery } from './scenery.js'; import { makeSky, LIGHT } from './sky.js'; import { buildRails, disposeRails, ribbon, daylight } from './rails.js';
 import { Path, BRIDGE, TUNNEL } from '../core/track.js'; import { WORLD, ENVS } from '../core/config.js';
 import { canvasTex } from './kit.js';
-import { BigGround, BigScenery } from './bigland.js'; import { buildStop, stopMarker } from './stops.js'; import { STOP } from '../core/config.js';
+import { WINTER } from './winter.js'; import { BigGround, BigScenery } from './bigland.js'; import { buildStop, stopMarker } from './stops.js'; import { STOP } from '../core/config.js';
 
 const COL = { ok: '#5fd07a', warn: '#ffb52e', join: '#ffd95e' };
 const dot = (c, big) => canvasTex(128, 128, g => { g.fillStyle = 'rgba(8,20,17,.55)'; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(64, 64, big ? 50 : 40, 0, 7); g.fill(); if (big) { g.strokeStyle = '#fff'; g.lineWidth = 9; g.beginPath(); g.arc(64, 64, 50, 0, 7); g.stroke(); } });
@@ -14,6 +14,7 @@ export const mouths = (p) => { const S = p.samples, o = []; for (let i = 1; i < 
 
 export class World {
   constructor(renderer, terrain, trainId) {
+    WINTER.on = !!terrain.winter; WINTER.k.value = WINTER.on ? 1 : 0;
     const L = LIGHT[terrain.env], s = this.scene = new THREE.Scene(); this.terrain = terrain; this.fast = trainId === 'speed'; this.metro = trainId === 'local'; this.r = renderer;
     this.sky = makeSky(terrain.env); s.add(this.sky); s.fog = new THREE.Fog(L.fog, L.near, L.far);
     const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(); es.add(makeSky(terrain.env)); this.envT = pm.fromScene(es, .02, 1, 9000); s.environment = this.envT.texture; s.environmentIntensity = L.env; pm.dispose();

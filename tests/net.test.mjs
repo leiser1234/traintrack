@@ -1,9 +1,9 @@
 // The two very large maps and the network game on them.   node --test tests/net.test.mjs
 // tests/refnet.json holds the New York network the surveyor laid when the budgets were made (npm run net).
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { Region, geo } from '../src/core/region.js'; import { TS } from '../src/core/big.js'; import { Net, layAll } from '../src/core/net.js'; import { joinUp } from '../src/core/auto.js'; import { Sim } from '../src/core/sim.js'; import { Terrain, segDist } from '../src/core/terrain.js'; import { Track, TUNNEL, BRIDGE, GROUND } from '../src/core/track.js'; import { runSurvey } from '../src/core/planner.js'; import { STAGES, OPEN_STAGES, timetable, stationIndex, grade, legs } from '../src/core/services.js'; import { BUILD } from '../src/core/config.js';
+import { Region, geo } from '../src/core/region.js'; import { TS } from '../src/core/big.js'; import { Net, layAll } from '../src/core/net.js'; import { joinUp } from '../src/core/auto.js'; import { Sim } from '../src/core/sim.js'; import { Terrain, segDist } from '../src/core/terrain.js'; import { Track, TUNNEL, BRIDGE, GROUND } from '../src/core/track.js'; import { runSurvey } from '../src/core/planner.js'; import { STAGES, OPEN_STAGES, NORTH_STAGES, timetable, stationIndex, grade, legs } from '../src/core/services.js'; import { BUILD } from '../src/core/config.js';
 const R = new Region('nyc'), O = new Region('open'), saves = JSON.parse(readFileSync(new URL('./refnet.json', import.meta.url))), id = (s, T = R) => stationIndex(T.stations, s), load = (i) => { const N = new Net(R); N.load(JSON.parse(JSON.stringify(saves[i]))); return N; };
-import { FLEET, specFor } from '../src/core/fleet.js'; import { holeAt } from '../src/core/track.js';
+import { TRAINMODE } from '../src/trains.js'; import { FLEET, specFor } from '../src/core/fleet.js'; import { holeAt } from '../src/core/track.js';
 const full = (i, x = 1) => timetable(i, R.stations, Object.fromEntries(STAGES[i].services.map(s => [s.id, { perHour: Math.round(s.full * x) }])));
 const relane = (N, f) => { for (const l of N.lines) for (let k = 0; k < l.pieces.length;) { const [a, b] = N.stretch(l, k); l.retrack(a, b, f(l, k)); k = b + 1; } };
 
@@ -87,3 +87,36 @@ test('in the cab, a train knows it is in a tunnel and how far off daylight is', 
   const N = load(0), s = new Sim(N, full(0)); while (s.trains.length < 1) s.step(.5); const w = s.trains[0].way, o = {}, at = (d) => ({ ...w.at(d, o) }); let a = 40; while (at(a).w !== TUNNEL || at(a - 2).w === TUNNEL) a += 2; let b = a; while (b < w.len && at(b).w === TUNNEL) b += 2; assert.equal(holeAt(at, a - 20, w.len, 400), null); assert.ok(holeAt(at, a + 10, w.len, 400));
 });
 test('no street runs across a station square or a stadium', () => { for (const T of [R, O]) for (const q of T.plan.spec.squares) { if (q.plain) continue; const c = Math.cos(q.th), s = Math.sin(q.th); for (let a = -.8; a <= .8; a += .1) for (let b = -.7; b <= .7; b += .1) assert.ok(T.plan.road(q.x + a * q.hu * c - b * q.hv * s, q.z + a * q.hu * s + b * q.hv * c) < 0, q.s.name); } });
+const joined = () => { const N = load(0), l = N.begin({ st: id('penn'), end: 'b' }); l.n = 2; assert.ok(layAll(N.lay(l, { st: id('gct'), end: 'a' }, { maxUp: 3.6 }))); return N; };
+test('the Trains window explains why a station cannot be reached, and what to lay instead', () => {
+  const P = R.stations[id('penn')]; P.hub = false; try { const g = Object.create(TRAINMODE); g.net = joined(); assert.deepEqual(g.reachable(id('gct')), [id('penn')]); assert.deepEqual(g.turnsAt(id('gct'), id('newark')), { st: id('penn'), end: 'b' }); const w = g.whyNot(id('gct')); assert.deepEqual(w.map(q => [q.st, q.end]), [[id('gct'), 'b'], [id('penn'), 'a']]); assert.match(w[1].t, /Newark and Jersey City/); } finally { P.hub = true; }
+});
+test('at a major junction trains turn round on their own platform and reach every line that is joined there', () => {
+  const N = joined(), my = (stops, perHour = 6) => ({ id: stops.join(), mine: true, name: stops.join(), type: 'local', kind: 'local', stops: stops.map(q => id(q)), color: '#fff', perHour, offset: 0, goal: 0, cars: 4 }), s = new Sim(N, [my(['newark', 'penn', 'gct'])]); assert.equal(s.sv[0].dirs[0].legs.length, 2); let turns = 0; const T = s.turnRound; s.turnRound = function (q) { const at = (d) => q.way.at(q.run.s - d, {}), a = at(0), b = at(q.len); T.call(this, q); const c = at(0), d = at(q.len); assert.ok(Math.hypot(a.x - d.x, a.z - d.z) < 1 && Math.hypot(b.x - c.x, b.z - c.z) < 1, 'the train jumped'); turns++; };
+  const r = s.finish(); assert.equal(r.state, 'done'); assert.ok(turns > 10); assert.ok(r.sv[0].done >= 11 && r.sv[0].late < 120);
+});
+test('Penn Station takes four services with fifteen trains an hour each way, and none of them touch', () => {
+  const N = load(5), l = N.begin({ st: id('penn'), end: 'b' }); l.n = 2; assert.ok(layAll(N.lay(l, { st: id('gct'), end: 'a' }, { maxUp: 3.6 }))); const my = (...stops) => ({ id: stops.join(), mine: true, name: stops.join(), type: 'local', kind: 'local', stops: stops.map(q => id(q)), color: '#fff', perHour: 15, offset: 0, goal: 0, cars: 4 }), s = new Sim(N, [my('newark', 'penn'), my('secaucus', 'penn', 'woodside', 'portwash'), my('newark', 'penn', 'gct'), my('penn', 'gct', 'wakefield')]);
+  const P = R.stations[id('penn')], body = (q, o = {}) => { const out = []; for (let d = 1; d < q.len; d += 5) { q.way.at(q.run.s - d, o); if (Math.hypot(o.x - P.x, o.z - P.z) < 300) out.push([o.x, o.y, o.z]); } return out; }; let near = 99, n = 0; while (s.state === 'run') { s.step(1); if (n++ % 6) continue; const B = s.trains.map(q => body(q)); for (let i = 0; i < B.length; i++) for (let j = 0; j < i; j++) for (const a of B[i]) for (const b of B[j]) near = Math.min(near, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])); }
+  assert.equal(s.state, 'done'); assert.ok(near > 3.5, near.toFixed(1)); for (const q of s.report().sv) assert.ok(q.done >= 26 && q.late < 240, `${q.id}: ${q.done} trains, ${q.late | 0} s late`);
+});
+test('lines that only pass each other near a station keep their distance', () => { const N = load(5), L = N.lines, bad = []; for (const a of L) for (const p of a.pieces) { const w = N.hit(p, a, p.joins ? a.to : null); if (w) bad.push(`${a.id}: ${w}`); } assert.deepEqual(bad, []); });
+// ---- The Road North, and brick bridges ----
+const W = new Region('north'), north = () => { const N = new Net(W); N.load(JSON.parse(readFileSync(new URL('./northnet.json', import.meta.url)))); return N; }, pole = W.stations.find(s => s.id === 'pole');
+test('the Road North climbs from Maple Hollow to the North Pole, and the last stretch is the longest climb', () => {
+  assert.ok(W.village.length > 100 && !R.village && !O.village); const y = Object.fromEntries(W.stations.map(s => [s.id, s.y])), order = NORTH_STAGES[0].services[0].stops; assert.equal(order[0], 'maple'); assert.equal(order.at(-1), 'pole'); assert.equal(y.pole, Math.max(...Object.values(y))); assert.equal(y.maple, Math.min(...Object.values(y)));
+  const up = order.slice(1).map((s, i) => y[s] - y[order[i]]); assert.equal(Math.max(...up), up.at(-1)); assert.ok(up.at(-1) > 2 * Math.max(...up.slice(0, -1))); for (const h of ['lark', 'raven']) { const i = order.indexOf(h); assert.ok(y[h] > y[order[i - 1]] + 40 && y[h] > y[order[i + 1]] + 40, h); }
+});
+test('the North Pole stop, and every other stop on the Road North, can be reached above ground', () => {
+  assert.deepEqual(pole.levels, [pole.y]); assert.ok(Math.abs(pole.y - W.at(pole.x, pole.z)) < 1); for (const s of W.stations) assert.ok(s.levels.some(l => l > W.at(s.x, s.z) - 1), s.id);
+  const N = north(), i = pole.i, l = N.lines.find(q => q.to?.st === i || q.from?.st === i); assert.ok(l); const at = l.pieces.flatMap(p => p.samples).filter(s => Math.hypot(s.x - pole.x, s.z - pole.z) < 300); assert.ok(at.length > 10); for (const s of at) assert.equal(s.w, 0);
+});
+test('all five winter services run on the surveyed line without a stall, and no track crosses a building of the village', () => {
+  const N = north(), st = NORTH_STAGES[0]; for (const q of st.services) assert.ok(legs(N, q).all, q.name); const s = new Sim(N, timetable(st, W.stations)); s.finish(1); assert.equal(s.state, 'done'); for (const q of s.report().sv) { assert.ok(q.done > 0); assert.ok(!q.stalls); }
+  for (const p of N.lines.flatMap(l => l.pieces).flatMap(p => p.samples)) for (const b of W.village) { const dx = p.x - b.x, dz = p.z - b.z, c = Math.cos(b.th), n = Math.sin(b.th); assert.ok(Math.abs(dx * c + dz * n) > b.hx || Math.abs(dz * c - dx * n) > b.hz, b.name || 'house'); }
+  for (const a of W.village) for (const b of W.village) if (a.i !== b.i && a.id < b.id) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > Math.min(a.hx, a.hz) + Math.min(b.hx, b.hz), `${a.id} ${b.id}`);
+});
+test('bridges are steel unless brick is chosen; brick costs more, moves no rail, and is kept in a save', () => {
+  const N = north(), bk = (n) => n.lines.flatMap(l => l.pieces).flatMap(p => p.samples).filter(s => s.bk).length; assert.equal(bk(N), 0); const c0 = N.totals().cost, xy = N.lines.flatMap(l => l.pieces).flatMap(p => p.samples).map(s => s.x + s.y); for (const l of N.lines) assert.equal(l.edges(null, true, 2), null); assert.ok(bk(N) > 20); assert.ok(N.totals().cost > c0); assert.deepEqual(N.lines.flatMap(l => l.pieces).flatMap(p => p.samples).map(s => s.x + s.y), xy);
+  const M = new Net(W); M.load(JSON.parse(JSON.stringify(N.save()))); assert.equal(bk(M), bk(N)); for (const l of M.lines) l.edges(null, false, 2); assert.equal(bk(M), 0); assert.ok(Math.abs(M.totals().cost - c0) < 1e-6);
+});

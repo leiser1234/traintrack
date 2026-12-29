@@ -28,7 +28,12 @@ const free = (id, name, stops, color, livery, kind = 'local') => ({ id, name, ki
 export const OPEN_STAGES = [{ name: 'Free building', blurb: 'As large as New York, with no gateways, no budget and no goals. Every town takes track below, at or above ground.', i: 0, map: 'open', budget: Infinity, free: true, services: [
   free('o1', 'Arden Line', ['arden', 'stone'], '#ff7a59', 'red'), free('o2', 'North Line', ['west', 'mill', 'lake', 'east'], '#6db7ff', 'blue'), free('o3', 'Lake Line', ['stone', 'lake'], '#5fd07a', 'green'), free('o4', 'Coast Line', ['arden', 'marlow', 'cedar', 'salt'], '#e58cff', 'red'), free('o5', 'East Line', ['east', 'fern', 'salt'], '#59d6d0', 'blue'), free('o6', 'Dock Freight', ['docks', 'pits'], '#ffc94d', 'orange', 'freight'),
 ] }];
-export const stagesOf = (map) => map === 'open' ? OPEN_STAGES : STAGES;
+// The Road North: the same freedom, in winter, with one long climb at the end.
+const all = ['maple', 'birch', 'fern', 'lark', 'alder', 'moss', 'raven', 'frost', 'foot', 'pole'];
+export const NORTH_STAGES = [{ name: 'Free building', blurb: 'From Maple Hollow through valleys, villages and mountain stops, 60 km in all, to the North Pole. The last stretch, from Snowfoot, is the steep one. No budget and no goals.', i: 0, map: 'north', budget: Infinity, free: true, services: [
+  { ...free('n1', 'Christmas Express', all, '#ffd95e', 'blue'), type: 'express', perHour: 2 }, free('n2', 'Valley Local', ['maple', 'birch', 'fern'], '#7fb2ff', 'blue'), free('n3', 'Mountain Local', ['fern', 'lark', 'alder', 'moss'], '#ff8fab', 'red'), free('n4', 'High Line', ['moss', 'raven', 'frost', 'foot'], '#5fd07a', 'green'), { ...free('n5', 'Summit Train', ['foot', 'pole'], '#e58cff', 'red'), type: 'express', perHour: 4 },
+] }];
+export const stagesOf = (map) => ({ open: OPEN_STAGES, north: NORTH_STAGES })[map] || STAGES;
 export const LATE = 240;                                 // average delay in seconds that still counts as on time
 export const LIMITS = { local: [1, 20], freight: [1, 8] };      // trains an hour, each way
 export const stationIndex = (stations, id) => stations.findIndex(s => s.id === id);

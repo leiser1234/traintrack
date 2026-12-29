@@ -23,7 +23,7 @@ function planTex(p) {
 
 const noises = () => { TN ||= noiseTex(256, false); WN ||= noiseTex(256, true); return { TN, WN }; };
 export { noises };
-export const groundUniforms = (t, earth) => ({ uTN: { value: TN }, uContour: { value: 1 }, uMtn: { value: t.look === 'mountain' ? 1 : 0 }, uHole: { value: earth.mask.texture }, uBox: { value: earth.box } });
+export const groundUniforms = (t, earth) => ({ uTN: { value: TN }, uContour: { value: 1 }, uMtn: { value: t.look === 'mountain' ? 1 : 0 }, uSnow: { value: t.winter ? 1 : 0 }, uHole: { value: earth.mask.texture }, uBox: { value: earth.box } });
 // Street grids: origin and direction, spacing and widths, wide streets.
 export const gridUniforms = (D, n) => { const g = (d) => d?.G || (d?.city ? GRID.city : GRID.suburb), at = (f) => ({ value: Array.from({ length: n }, (_, i) => f(D[i] || D[0])) }); return { uDist: at(d => new THREE.Vector4(d.o[0], d.o[1], Math.cos(d.a), Math.sin(d.a))), uG: at(d => new THREE.Vector4(g(d).U, g(d).V, g(d).half, g(d).halfU || g(d).half)), uG2: at(d => new THREE.Vector2(g(d).boulevard || g(d).half, g(d).every || 1000)) }; };
 export function shadeOf(u) { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.onBeforeCompile = (s) => { Object.assign(s.uniforms, { uHole: u.uHole, uBox: u.uBox }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position.xz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP; uniform sampler2D uHole; uniform vec4 uBox;').replace('void main() {', 'void main() {\nvec2 hq = (vP - uBox.xy) / uBox.zw; if (hq.x > 0. && hq.y > 0. && hq.x < 1. && hq.y < 1. && texture2D(uHole, hq).r > .5) discard;'); }; return m; }
@@ -41,7 +41,7 @@ export function dress(m, u, defs) {
         #ifdef FAR
         uniform sampler2D uDet; uniform vec2 uDN;
         #endif
-        uniform sampler2D uTN, uHole; uniform vec4 uBox; uniform float uContour, uMtn; varying vec3 vW; varying vec3 vWN;`)
+        uniform sampler2D uTN, uHole; uniform vec4 uBox; uniform float uContour, uMtn, uSnow; varying vec3 vW; varying vec3 vWN;`)
         .replace('#include <color_fragment>', `
         vec2 hq = (vW.xz - uBox.xy) / uBox.zw; if (hq.x > 0. && hq.y > 0. && hq.x < 1. && hq.y < 1. && texture2D(uHole, hq).r > .5) discard;                               // opened for the railway: see earth.js
         #ifdef FAR
@@ -70,6 +70,7 @@ export function dress(m, u, defs) {
         c = mix(c, vec3(.86,.9,.95), uMtn * smoothstep(118.,142., H + (nz-.5)*60.) * smoothstep(.55,.74, up));
         // shore
         c = mix(vec3(.44,.38,.26) * (.85+.3*n3.r), c, smoothstep(.6, 2.6, H + n2.r * 1.2)); c = mix(c, vec3(.05,.1,.09), smoothstep(-.2,-4.,H));
+        float tar_ = 0., wood_ = 0.;
         #ifdef URBAN
         { // the town plan: see src/core/plan.js
           float ins = rd.x, w = max(fwidth(ins) * .7, .03), far = smoothstep(900., 200., vViewPosition.z), road = smoothstep(-w, w, ins); vec3 tar = vec3(.075,.078,.082) * (.85 + .4 * n3.r), kerb = vec3(.34,.33,.31) * (.85 + .3 * n3.g), mark = vec3(.62,.5,.12);
@@ -96,13 +97,15 @@ export function dress(m, u, defs) {
             float along = du < dv ? V : U, id = floor(along / 17.6), rnd = fract(sin(id * 12.9 + floor((du < dv ? iu : jv) + .5) * 78.2) * 43758.5); vec3 leaf = vec3(.12,.19,.055) * (.75 + .5 * n3.g);
             if (kind > .5 && kind < 1.5) { c = mix(c, leaf, smoothstep(.5, .62, n2.g * .5 + n3.b * .5) * .8 * step(ins, -1.5)); c = mix(c, mix(vec3(.33,.2,.15), vec3(.42,.4,.37), rnd), step(-12.4, ins) * step(ins, -6.6) * step(.2, fract(along / 17.6)) * step(fract(along / 17.6), .74)); }
             else if (kind > 1.5 && kind < 2.5) { vec2 l = vec2(U, V) / vec2(14.4, 19.), li = floor(l); float r2 = fract(sin(dot(li, vec2(12.9, 78.2))) * 43758.5); c = mix(c, mix(vec3(.2,.19,.18), vec3(.44,.4,.35), r2), step(ins, -2.6) * step(.08, fract(l.x)) * step(.12, r2)); }
-            else if (kind < .5 && H > 5.) c = mix(c, leaf, smoothstep(.46, .6, n2.g * .55 + n3.b * .45) * .75 * smoothstep(.4, .6, n1.g));
+            else if (kind < .5 && H > 5.) { wood_ = smoothstep(.46, .6, n2.g * .55 + n3.b * .45) * .75 * smoothstep(.4, .6, n1.g); c = mix(c, leaf, wood_); }
             else if (kind > 2.5 && kind < 3.5) c = mix(c, leaf, smoothstep(.48, .6, n2.g * .5 + n3.b * .5) * .85);
           }
           #endif
-          c = mix(c, rc, road); c = mix(c, vec3(.05,.1,.09), smoothstep(-.2, -3., H));
+          c = mix(c, rc, road); tar_ = road; c = mix(c, vec3(.05,.1,.09), smoothstep(-.2, -3., H));
         }
         #endif
+        // winter: snow on all that is not a cliff, packed thin on the roads, wind-blown on the heights
+        if (uSnow > .5) { float lay = smoothstep(.52, .74, up + (n2.r - .5) * .22); vec3 sn = mix(vec3(.62,.72,.88), vec3(.88,.92,.98), smoothstep(.3, .7, n1.r * .5 + n2.g * .5)); c = mix(c * vec3(.62,.68,.82), sn, lay * (1. - .62 * tar_) * (1. - .75 * wood_)); c = mix(c, vec3(.50,.66,.80), smoothstep(2.2, .2, H)); vec2 lp = fract(vW.xz / 26.) - .5; c += vec3(.95,.55,.22) * tar_ * (.10 + .5 * exp(-dot(lp, lp) * 22.)); }
         c *= .78 + .44 * n3.r * smoothstep(700., 60., vViewPosition.z) + .22 * smoothstep(60.,700., vViewPosition.z);
         if (uContour > .01) { float k = H / 5., f = fract(k), w = fwidth(k) * 1.1, l = (1. - smoothstep(0., w, min(f, 1. - f))) * (1. - smoothstep(.25, .7, w)); float big = step(.5, 1. - abs(mod(floor(k + .5), 5.))) ; c = mix(c, vec3(.05,.07,.06), l * uContour * (.2 + .3 * big) * step(.5, H)); }
         diffuseColor.rgb *= c;`)

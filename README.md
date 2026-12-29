@@ -16,7 +16,8 @@ Lay a railway from town to town across 3D land, build the train, then see if it 
 | Ground, elevated or tunnel | G / V / T | The three buttons in the tray |
 | Hold level | B | Level |
 | Banks or retaining walls | W | Banks / Walls button |
-| Lift last piece | Z | Undo arrow |
+| Steel or brick bridges | R | Steel / Brick button |
+| Undo / redo | Z / Y (or Ctrl+Z / Ctrl+Shift+Z) | The two arrows |
 | Move, turn, zoom the view | Drag, right-drag, wheel | One finger, two fingers |
 | Zoom | Slider on the left | Slider on the left |
 | Turn and tilt the view | Drag the cube above the slider, or click it for an eighth turn | The same |
@@ -46,10 +47,12 @@ One railway from Newark to Stamford and out to Port Washington, in six stages. T
 - Penn Station, Grand Central and Harlem lie below the street, and track in Manhattan runs above or below the street, never in it.
 
 - Tap a green dot at a station to start a line. Lay one, two or three tracks side by side.
-- Tap a white joint to branch off, change its height, or change the number of tracks on that stretch.
+- When a line reaches a station, **Go on from** starts the next one at the other end.
+- Tap anywhere on a finished line to change its tracks, change its joints or remove it.
+- Tap a white joint to branch off, change its height, or change the number of tracks before or after it. The branch buttons say where each way leads. **Other way** turns a new line round before you lay its first piece.
 - You can start at either end of any station, or at both and meet in the middle.
 - The light bulb lays a whole stretch for you.
-- **Trains** decides what runs. Each line there sends that many trains an hour from both ends. Change the type of train, the number of cars and the first departure. **Add a train run** sends trains of any type between any two joined stations, on the tracks you already have.
+- **Trains** decides what runs. Each line there sends that many trains an hour from both ends. Change the type of train, the number of cars and the first departure. **Add a train run** sends trains of any type between any two joined stations, on the tracks you already have. Stations a train cannot get to are greyed out, with the reason and a **Show me** button that takes you to the place to lay track. Penn Station, Grand Central, Secaucus and Woodside are major junctions: eight tracks, and trains can turn round there to reach any line that is joined. At other stations trains only run through.
 - Six types of train: local, high speed, steam passenger, diesel passenger, container freight, steam freight.
 - While the day runs, **Add a train** sends one more. − and + make time run slower or faster. A train that has to wait shows how long it still has to wait.
 - Then start the day and watch, follow a train, or skip to the result.
@@ -60,9 +63,25 @@ One railway from Newark to Stamford and out to Port Washington, in six stages. T
 
 A second map as large as New York, for trying things out. Ten towns, two freight yards, wide rivers and a lake. No gateways, no budget, no goals. Every town takes track below, at or above ground, and any service can run as soon as its own stations are joined.
 
+## The Road North
+
+A winter night on a third large map. The line starts in Maple Hollow in the south west, crosses a river, and goes through villages in the valleys and two stops high up, Lark Ridge and Ravenscar. From Snowfoot it climbs 280 m to the North Pole, more than on any other stretch.
+
+- The North Pole is a village of our own design: a six-sided square with a great lit tree, a toy workshop, a reindeer barn, a letter office and more. The stop is one flat floor, level with the rails, always above ground.
+- Five services, among them the **Christmas Express** along the whole line. No budget and no goals. Every stop can be reached at ground level.
+- The Christmas Express can run on the other large maps too: choose it under Trains.
+
+## Brick bridges
+
+Bridges are steel unless you choose otherwise. Press **Steel** in the tray (or R) to make the next ones brick arches, on any map. To change a finished bridge, tap the line or a joint. Brick costs a quarter more. Their lights come on at night.
+
 ## Saving
 
 The game saves itself in the browser as you play. **Saved games** (disk button) keeps named copies, and can save everything to a file or open one. A file is the way to move your game to another computer or phone.
+
+## A train model of your own (only on your computer)
+
+If the file `local/my-train.js` is there, the Christmas Express uses the model in it. The folders `local` and `DOWNLOADS` are in `.gitignore`, so they are never uploaded. Without that file the game shows its own night train.
 
 ## Working on it
 

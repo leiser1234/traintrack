@@ -1,18 +1,20 @@
 import * as THREE from 'three';
 import { rng } from '../core/noise.js';
 import { Kit } from './kit.js';
-import { houseGeo } from './scenery.js';
+import { houseGeo } from './scenery.js'; import { WINTER, wearAll } from './winter.js';
 
 // Draws what src/core/city.js laid out. All walls share one material: windows, shopfronts and cornices are
 // worked out per pixel from the real size of each box, so thousands of buildings cost a few draw calls.
 export const facade = new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0 });
+facade.userData.worn = true;                             // knows about winter itself
 facade.onBeforeCompile = (s) => {
+  s.uniforms.uSnow = WINTER.k;
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aLook; varying vec3 vL; flat varying vec3 vSz; flat varying vec3 vNo; flat varying vec3 vLook;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSz = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vL = position * vSz; vNo = normal; vLook = aLook;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; flat varying vec3 vSz; flat varying vec3 vNo; flat varying vec3 vLook; float gWin; float gLit; float h1(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 45758.5); }')
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; flat varying vec3 vSz; flat varying vec3 vNo; flat varying vec3 vLook; uniform float uSnow; float gWin; float gLit; float h1(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 45758.5); }')
     .replace('#include <color_fragment>', `#include <color_fragment>
       gWin = 0.; gLit = 0.; float kind = vLook.x, seed = vLook.y; vec3 wall = diffuseColor.rgb;
-      if (vNo.y > .5) { float e = min(vSz.x * .5 - abs(vL.x), vSz.z * .5 - abs(vL.z)); wall = mix(wall * .75, mix(vec3(.2), vec3(.33,.32,.3), h1(vec2(seed, 3.))), smoothstep(.35, .5, e)); }
+      if (vNo.y > .5) { float e = min(vSz.x * .5 - abs(vL.x), vSz.z * .5 - abs(vL.z)); wall = mix(wall * .75, mix(vec3(.2), vec3(.33,.32,.3), h1(vec2(seed, 3.))), smoothstep(.35, .5, e)); wall = mix(wall, vec3(.80,.86,.95), uSnow * .9); }
       else if (kind < 3.5) {
         bool sideX = abs(vNo.x) > .5; float wide = sideX ? vSz.z : vSz.x, x = (sideX ? vL.z : vL.x) + wide * .5, y = vL.y - vLook.z;       // vLook.z = height of the ground line
         float fh = kind > 1.5 ? 3.3 : 2.9, bay = kind > 1.5 ? 2.2 + h1(vec2(seed, 1.)) * 1.2 : 2.1, n = max(1., floor(wide / bay)), fx = x / wide * n, fy = y / fh; vec2 id = floor(vec2(fx, fy)), f = fract(vec2(fx, fy)), w = fwidth(vec2(fx, fy)) * .8 + .01;
@@ -21,7 +23,7 @@ facade.onBeforeCompile = (s) => {
         win *= step(0., y) * step(fh * (id.y + 1.), top - .4); float r = h1(id + seed * 17.); vec3 glass = mix(vec3(.05,.075,.095), vec3(.13,.18,.22), r);
         if (kind < 2.5 && kind > .5 && y < fh && y > 0.) { float sw = 3.8, sx = fract(x / sw), sid = floor(x / sw); win = smoothstep(.07, .1, sx) * smoothstep(.07, .1, 1. - sx) * step(.35, y) * step(y, 2.); float aw = step(2., y) * step(y, 2.5); vec3 ac = mix(vec3(.5,.12,.08), vec3(.08,.27,.2), step(.5, h1(vec2(sid, seed)))); wall = mix(wall * .8, mix(ac, vec3(.75,.7,.6), step(.5, fract(x * 1.3)) * step(.6, h1(vec2(seed, sid + 9.)))), aw); }
         wall *= .93 + .1 * h1(vec2(floor(y * 2.), seed)); wall = mix(wall, wall * 1.22, step(top - .55, y)); wall *= mix(.72, 1., smoothstep(0., 1.5, y));
-        gWin = win; gLit = win * step(.88, h1(id * 1.7 + seed)) * .5; wall = mix(wall, glass, win);
+        gWin = win; gLit = win * step(mix(.88, .38, uSnow), h1(id * 1.7 + seed)) * mix(.5, 2.6, uSnow); wall = mix(wall, glass, win);
       }
       diffuseColor.rgb = wall;`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .16, gWin);')
@@ -66,7 +68,7 @@ export class City {
     for (const T of tiles.values()) { const geo = unit.clone(), look = new Float32Array(T.length * 3), im = new THREE.InstancedMesh(geo, facade, T.length); T.forEach((q, j) => { look.set(q.look, j * 3); im.setMatrixAt(j, q.m); im.setColorAt(j, COL.set(q.col)); note(q.id, im, j, q.m); }); geo.setAttribute('aLook', new THREE.InstancedBufferAttribute(look, 3)); im.castShadow = im.receiveShadow = !far; im.computeBoundingSphere(); g.add(im); }
     if (far) return; if (t.region) this.villages(houses, note); else houses.forEach((l, i) => { if (!l.length) return; const w = 5.4 + i % 2; for (const m of houseGeo(i).build().children) { const im = new THREE.InstancedMesh(m.geometry, m.material, l.length); l.forEach((b, j) => { const s = b.hx * 2 / w, k = M.clone().compose(P.set(b.x, b.y - .3, b.z), Q.setFromEuler(E.set(0, -b.th + (b.tone * 100 % 1 > .5 ? Math.PI : 0), 0)), S.set(s, b.h / (5.3 + (i % 3) * .8), s)); im.setMatrixAt(j, k); note(b.id, im, j, k); }); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); g.add(im); } });
     if (tanks.length) { const k = new Kit(); k.cy('matte', '#7a5b3f', 1.25, 2.4, 0, 3, 0, 14); k.cy('iron', '#3b3f42', 1.4, 1, 0, 4.7, 0, 14, .05); for (const [a, b] of [[-.8, -.8], [.8, -.8], [-.8, .8], [.8, .8]]) k.cy('matte', '#4d3b2c', .12, 2, a, 1, b, 5); for (const m of k.build().children) { const im = new THREE.InstancedMesh(m.geometry, m.material, tanks.length); tanks.forEach(([b, dx, dz], j) => { const c = Math.cos(b.th), s = Math.sin(b.th), q = M.clone().makeTranslation(b.x + dx * c - dz * s, b.y + b.h, b.z + dx * s + dz * c); im.setMatrixAt(j, q); note(b.id, im, j, q); }); im.castShadow = true; im.computeBoundingSphere(); g.add(im); } }
-    this.cars(rng(tile ? tile.k * 7 + 3 : 77), tile);
+    this.cars(rng(tile ? tile.k * 7 + 3 : 77), tile); wearAll(g);
   }
   // Thousands of houses: whole ones near the camera, plain blocks with a roof further off, one map tile at a time.
   villages(houses, note) {
@@ -93,7 +95,7 @@ export class City {
         if (x < 9 || z < 9 || x > t.W - 9 || z > t.D - 9 || Math.abs(p.road(x, z) - 1.45) > .35 || Math.abs(p.road(x + Math.cos(th) * 7, z + Math.sin(th) * 7) - 1.45) > .5 || Math.abs(p.road(x - Math.cos(th) * 7, z - Math.sin(th) * 7) - 1.45) > .5) continue; const y = t.at(x, z); if (y > 3.4) spots.push([x, y, z, -th + (side > 0 ? 0 : Math.PI)]); } run += l; } }
     while (spots.length > max) { spots[Math.floor(r() * spots.length)] = spots[spots.length - 1]; spots.pop(); }
     this.parked = []; const paint = ['#b3261c', '#e8e6e0', '#22262a', '#3b5f8a', '#e0b32a', '#6f777c', '#2f5a4c', '#d8d3c4'], T = new Map(); for (const q of spots) { const n = tile ? 'a' : `${q[0] / 600 | 0},${q[2] / 600 | 0}`; if (!T.has(n)) T.set(n, []); T.get(n).push(q); }
-    for (const l of T.values()) for (const m of carParts()) { const im = new THREE.InstancedMesh(m.geometry, m.material, l.length), body = m.material.clearcoat > 0; l.forEach(([x, y, z, a], j) => { const q = M.clone().compose(P.set(x, y + .05, z), Q.setFromEuler(E.set(0, a, 0)), S.set(1, 1, 1)); im.setMatrixAt(j, q); if (body) im.setColorAt(j, COL.set(paint[Math.floor(r() * 8)])); this.parked.push({ im, j, x, z, m: q, off: false }); }); im.castShadow = !t.region; im.receiveShadow = true; im.computeBoundingSphere(); this.group.add(im); }
+    for (const l of T.values()) for (const m of carParts()) { const im = new THREE.InstancedMesh(m.geometry, m.material, l.length), body = m.material.clearcoat > 0; im.userData.dark = true; l.forEach(([x, y, z, a], j) => { const q = M.clone().compose(P.set(x, y + .05, z), Q.setFromEuler(E.set(0, a, 0)), S.set(1, 1, 1)); im.setMatrixAt(j, q); if (body) im.setColorAt(j, COL.set(paint[Math.floor(r() * 8)])); this.parked.push({ im, j, x, z, m: q, off: false }); }); im.castShadow = !t.region; im.receiveShadow = true; im.computeBoundingSphere(); this.group.add(im); }
   }
   clear(ids) {                                                    // take down what the line runs through; put it back if the line moves
     const now = ids || new Set(), hit = new Set(), set = (id, off) => { for (const [im, j, m] of this.of.get(id) || []) { im.setMatrixAt(j, off ? ZERO : m); hit.add(im); } };

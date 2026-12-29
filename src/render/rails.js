@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BRIDGE, TUNNEL, GROUND } from '../core/track.js';
-import { MAT, Kit, canvasTex } from './kit.js'; import { headwall } from './earth.js';
+import { MAT, Kit, canvasTex } from './kit.js'; import { headwall } from './earth.js'; import { viaduct } from './viaduct.js';
 
 // Turns track samples into rails, ties, ballast, bridges, tunnels and (for the fast line) overhead wire.
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1);
@@ -22,7 +22,7 @@ export function sweep(sm, outline, close = false) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(np, 3)); g.computeVertexNormals(); return g;
 }
 const mesh = (g, m, cast = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; return o; };
-function split(sm) { const out = []; let c = null; for (let i = 0; i < sm.length; i++) { const w = sm[i].w; if (!c || c.w !== w) { if (c) c.s.push(sm[i]); c = { w, s: i && sm[i - 1].w !== w ? [sm[i]] : [sm[i]] }; out.push(c); } else c.s.push(sm[i]); } return out.filter(r => r.s.length > 1); }
+function split(sm) { const out = []; let c = null; for (let i = 0; i < sm.length; i++) { const w = sm[i].w, bk = !!sm[i].bk; if (!c || c.w !== w || c.bk !== bk) { if (c) c.s.push(sm[i]); c = { w, bk, s: i && sm[i - 1].w !== w ? [sm[i]] : [sm[i]] }; out.push(c); } else c.s.push(sm[i]); } return out.filter(r => r.s.length > 1); }
 // march along samples at an even spacing
 function march(sm, step, fn, off = step / 2) {
   let next = off, i = 0; const s0 = sm[0].d; for (;;) { while (i < sm.length - 1 && sm[i + 1].d - s0 < next) i++; if (i >= sm.length - 1) return; const a = sm[i], b = sm[i + 1], t = (next - (a.d - s0)) / (b.d - a.d || 1);
@@ -79,6 +79,8 @@ function portal(s, dir, fast, land) {
   g.add(k.build()); g.position.set(s.x, s.y, s.z); g.rotation.y = -s.th + Math.PI / 2 * -dir; if (!land) return g; const o = new THREE.Group(); o.add(g, headwall(land, s, dir, fast ? [.68, .68, .66] : undefined)); return o;
 }
 
+// Tell every sample of a bridge where the whole bridge begins and ends, and how tall it is, before it is cut into parts.
+export function spans(S, key = 'd') { for (let i = 0; i < S.length;) { if (!S[i].bk || S[i].b0 !== undefined) { i++; continue; } let j = i, h = 0; while (j < S.length && S[j].bk) { h = Math.max(h, S[j].y - Math.max(S[j].gy, 0)); j++; } for (let q = i; q < Math.min(S.length, j + 1); q++) Object.assign(S[q], { bd: S[q][key], b0: S[i][key], b1: S[Math.min(S.length, j + 1) - 1][key], bh: h }); i = j; } }
 export function buildRails(samples, { fast = false, mountain = false, metro = false, halls = [], lanes, openA, openB, blindA, blindB, walls, land } = {}) {
   const g = new THREE.Group(); if (samples.length < 2) return g; const H = (p) => p.h || 0, run = (l) => { let d = 0; return l.map((s, i) => { if (i) d += Math.hypot(s.x - l[i - 1].x, s.z - l[i - 1].z); return { ...s, h: 0, d }; }); }; const first = samples[0], last = samples[samples.length - 1]; lanes = lanes ? lanes.map(run) : [run(samples)];
   let d = 0; samples = samples.map((s, i) => { if (i) d += Math.hypot(s.x - samples[i - 1].x, s.z - samples[i - 1].z); return { ...s, d }; }); samples.forEach((s, i) => { if (s.w !== GROUND) for (const q of [samples[i - 1], samples[i + 1]]) if (q?.w === GROUND) s.wl = q.wl; });      // a tunnel front fits the cutting it stands in
@@ -101,7 +103,7 @@ export function buildRails(samples, { fast = false, mountain = false, metro = fa
       const e0 = s[0], e1 = s[s.length - 1]; if (!(e0.d < .1 && openA) && !e0.cut) g.add(e0.d < .1 && blindA ? bricked(e0, 1) : portal(e0, 1, fast, land)); if (!(e1.d > d - .1 && openB) && !e1.cut) g.add(e1.d > d - .1 && blindB ? bricked(e1, -1) : portal(e1, -1, fast, land));
       if (s.some(p => p.gy < -1 && p.y + 7 > p.gy)) { const c = [[3.6, -1.4]]; for (let i = 0; i <= 10; i++) { const a = Math.PI * i / 10; c.push([Math.cos(a) * 3.5, 3 + Math.sin(a) * 3.4]); } c.push([-3.6, -1.4]); let run = []; const put = () => { if (run.length > 1) g.add(mesh(sweep(run, c), mats.tube ||= new THREE.MeshStandardMaterial({ color: '#4d5a55', roughness: 1, side: THREE.DoubleSide }), false)); run = []; }; for (const p of s) if (p.gy < -1) run.push(p); else put(); put(); }      // on the river bed the tunnel is a sunk tube
     }
-    if (r.w === BRIDGE) {
+    if (r.w === BRIDGE && r.bk) { spans(s); g.add(viaduct(s)); } else if (r.w === BRIDGE) {
       if (fast) {                                                // concrete viaduct
         g.add(mesh(sweep(s, [[2.6, .55], [2.6, -.6], [1.2, -.95], [.95, -2.5], [-.95, -2.5], [-1.2, -.95], [-2.6, -.6], [-2.6, .55], [-2.35, .55], [-2.35, -.35], [2.35, -.35], [2.35, .55], [2.6, .55]]), mats.slab));
         march(s, 24, p => { const top = p.y - 2.5, bot = Math.min(p.gy, p.y - 3) - 3, h = top - bot; conc.put(p.x, top - .35, p.z, 2.2, .7, 3.0, p.th, 0, 0, '#a4a6a2'); conc.put(p.x, bot + h / 2, p.z, 1.6, h, 2.2, p.th, 0, 0, '#b0b1ad'); conc.put(p.x, Math.max(p.gy, -2) + .2, p.z, 3.4, 1.6, 4.2, p.th, 0, 0, '#9a9b97'); }, L < 27 ? 1e9 : 12);

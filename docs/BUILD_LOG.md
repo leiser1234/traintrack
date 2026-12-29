@@ -187,3 +187,52 @@ Reported: chopped road textures, streets to nowhere, ugly mounds and channels be
 - Cab rides down under the Hudson and the East River and out again: no walls, water or lines.
 - Layouts at 952x427, 427x952, 1000, 1100 and 1280 wide.
 - **Not tested by me:** a real phone, a real graphics card, or sound by ear.
+
+## 0.7.1
+**Reported:** a run from Penn Station to Grand Central was added, but no more runs from Grand Central could be.
+- **Cause:** only stations a train can reach without turning round were listed, and nothing said why the rest were missing. The usual line to Penn Station and the short way to Grand Central both use the east end of Penn, so Newark was not offered. After adding a run, the button for the next one was also scrolled out of sight.
+- **Fix:** stations that cannot be reached are listed in grey. The form says which end of which station has no track, or where a train would have to turn round, and Show me goes there. The button is always at the bottom of the window, and the next run starts from where the last one ended.
+
+## 0.7.2
+**Reported:** a line could be ended at Secaucus but not carried on from there, and finished lines were hard to select.
+- **Cause 1:** a line may join any station, but only the stations of the current stage had green dots. In the first stages that left out Secaucus and Grand Central. **Fix:** every station and gateway can be tapped in every stage, and a Go on from button appears when a line arrives.
+- **Cause 2:** only the small white joints reacted, and a line made of a single piece has none. **Fix:** tap anywhere on a line, from any height. It lights up, with buttons to change its tracks, change its joints or remove it.
+- From high up, tapping a dot now centres the station. Before, it could start a line by accident.
+
+---
+# Step 12: Big junctions, redo, branches (0.8)
+
+**Asked for:** major stations that take any number of lines and trains, redo, an easier way to branch (and to get back to the joint after an undo), changing the number of tracks on track already laid, and a view that keeps its distance from piece to piece.
+
+- **Junctions** (Penn Station, Grand Central, Secaucus, Woodside: `hub: true` in `core/region.js`, sizes in `HUB` in `core/config.js`). Eight tracks instead of four, six with platforms. Each service gets the least busy platform on its side. Trains can turn round there, so any line reaches any other. The tracks spread out over 80 units before the station, with a crossover outside that.
+- **Signals at junctions** compare the real rails: two trains wait for each other only where their ways come closer than 3.7 units.
+- **Platforms used from both ends** are always measured from the same end (`note` and `flip` in `core/sim.js`), so a train that has turned round is still seen by the others.
+- **Measured:** four services with 20 trains an hour each way through Penn. Before, 97 of 160 ran and the worst service was 19 minutes late. Now 152 of 160, and at most 5 minutes late.
+- **Problem found on the way:** two lines from the same bridge could cross near the end of one of them, and trains brushed past each other by Yankee Stadium. Lines may now only touch where they really meet.
+- **Redo**, and undo that brings back the joint or line you were working on (`shot`, `back` in `netmode.js`).
+- **Branches:** the buttons name the place each way leads to, and Other way turns a new line round before its first piece.
+- **Tracks:** the whole line from its own panel, or one span on either side of a joint.
+- **View:** laying a piece, starting a line or going on from a station keeps the distance.
+- 59 tests (`npm test`). New ones: turning round without a jump, 120 trains an hour through Penn without touching, no two lines too close.
+
+---
+# Step 13: The Road North, brick bridges (0.9)
+
+**Asked for:** a map as large as the open one, from a residential village to Santa's North Pole in the far corner, with villages in valleys, stops higher up and a steep last climb. A flat platform at the North Pole, always above ground, no people and no elves. The downloaded train in the game. Brick arch bridges as an option anywhere, not the default.
+
+- **The North Pole** is our own design. The pictures that were sent show a film, so they were used for the mood only (night, warm lights, a big tree) and nothing was copied.
+- **The downloaded train** is tagged CC BY 4.0 by its uploader, but it looks taken from a commercial game. It is therefore used on Eric's computer only: `local/my-train.js`, kept out of git with `DOWNLOADS/`. The public game shows its own blue and gold night express.
+- **The climb:** Snowfoot to the North Pole rises 312 units (280 m). The surveyor's line is 10.6 km long and never steeper than 3.0 %. The limit is 4 %.
+- **Villages without town blocks:** the first version had small town centres. The rule for towns then put stations under the street, so Maple Hollow had a tiled underground platform. Now there are only houses, and every stop is at ground level.
+
+**Problems and fixes**
+- A line with walls, or now brick, lost the cost of its last piece when a saved game was loaded: the code for walls was read as a number of tracks. This was already wrong in 0.8 for walls. Fixed in `load` in `core/net.js`, with a test.
+- New York and Open Country would not open, because an empty village counted as a village. Found by opening all large maps one after the other. Fixed, with a test.
+- The road planner ran out of memory on this map: rounding made its shortest-way search go in circles. It now uses finer numbers on this map. The others keep theirs, so their roads stay where they were.
+- Everything on the dark side was black at night. Buildings, trains and brick bridges now have a little warm light of their own.
+- On a phone held upright the whole line did not fit. The camera may now pull back further.
+
+**Tested**
+- 63 tests (`npm test`). New ones: the climb, every stop above ground, five winter services without a stall and no track through a village building, brick only when chosen.
+- In Chrome: all three large maps one after the other, brick bridges by day and by night and on a small map, the train of the public game and the one on this computer, cab view up to the square, layouts at 1300 x 760, 952 x 427 and 427 x 952.
+- **Not tested by me:** a real phone, a real graphics card, or sound by ear.

@@ -5,6 +5,7 @@ import { Kit, poly, roundRect, lettering, canvasTex } from './kit.js';
 // Forward is +x, up is +y, rail tops are y = 0.
 const BLK = '#17191b', GRAPH = '#3a3d40', STEEL = '#c3c8cc', DARK = '#26292b', BRASS = '#d9a441', COPPER = '#b8693c', RED = '#a3261b';
 export const LIVERIES = {
+  night:  { name: 'Midnight', body: '#14233f', cab: '#14233f', trim: '#e2b04e', wheel: '#7c2018', tire: '#8f969b', hide: true },
   black:  { name: 'Coal black', body: '#1b1d1f', cab: '#1f2224', trim: '#d9a441', wheel: '#232527', tire: '#8f969b' },
   green:  { name: 'Forest green', body: '#1c4a34', cab: '#1c4a34', trim: '#e2b04e', wheel: '#7c2018', tire: '#8f969b' },
   blue:   { name: 'Lake blue', body: '#1b3f66', cab: '#1b3f66', trim: '#dfe3e6', wheel: '#1b3f66', tire: '#8f969b' },

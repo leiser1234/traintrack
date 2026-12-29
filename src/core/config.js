@@ -31,7 +31,15 @@ export const PIECE = Object.fromEntries(PIECES.map(p => [p.id, p]));
 export const REACH = [1, 2, 4, 8];
 export const pieceOf = (id) => PIECE[id] ||= ((q, n) => ({ ...PIECE[q], id, base: q, reach: +n, len: PIECE[q].len * n, ...(PIECE[q].R ? { R: PIECE[q].R * n } : {}) }))(...id.split('@'));
 
-export const TRACKS = { gap: 4.4, cost: [0, 1, 1.6, 2.1], half: (n) => (n - 1) * 2.2 };       // side-by-side tracks: spacing, and what 1, 2 or 3 cost compared with one
+// A major junction: eight tracks. The two in the middle are for trains that do not stop; the other six have platforms, and any
+// of them can be used by a train that goes on or by one that turns round. fan: how long the tracks take to spread out before
+// the station. cross: the crossover that follows, for trains that leave on the other side.
+export const HUB = { n: 8, wide: 17.6, slots: [6.6, 13.2, 17.6], lay: [-17.6, -13.2, -6.6, -2.2, 2.2, 6.6, 13.2, 17.6], fan: 80, cross: 44 };
+// How long a stretch of n tracks needs to change over to or from M tracks at its end: [spreading, crossover].
+export const change = (M, n, len) => { if (M !== HUB.n || n === HUB.n) return [Math.min(34, len / 2), 0]; const k = Math.min(1, len / 2 / (HUB.fan + HUB.cross)); return [HUB.fan * k, HUB.cross * k]; };
+// How a piece is built, as bits in piece.wall: 1 retaining walls instead of banks, 2 brick arches instead of steel for its bridges.
+export const EDGE = { walls: 1, brick: 2 };
+export const TRACKS = { gap: 4.4, cost: [0, 1, 1.6, 2.1], half: (n) => n === HUB.n ? HUB.wide : (n - 1) * 2.2 };       // side-by-side tracks: spacing, and what 1, 2 or 3 cost compared with one
 export const BUILD = {
   RAMP: 1.9,          // in the city only a ramp at least this steep may touch the street
   SAMPLE: 4,          // spacing of track samples
@@ -57,6 +65,7 @@ export const STOP = { reach: 55, length: 62, width: 5.6, grade: 1.5, minR: 440, 
 export const ENGINES = {
   consolidation: { name: 'Consolidation 2-8-0', tag: 'Pulls hardest', TE: 205, P: 1250, mass: 130, vmax: 75, len: 25.6 },
   diesel:        { name: 'Road diesel', tag: 'Strong and steady', TE: 330, P: 2900, mass: 125, vmax: 110, len: 18.6 },
+  express:       { name: 'Night express 2-8-4', tag: 'Made for the last climb', TE: 330, P: 3600, mass: 190, vmax: 115, len: 26.4 },
   pacific:       { name: 'Pacific 4-6-2', tag: 'Runs fastest', TE: 150, P: 1900, mass: 150, vmax: 120, len: 28.2 },
 };
 export const CARS = {
@@ -65,6 +74,7 @@ export const CARS = {
   logs:    { name: 'Log flat', short: 'Logs', tare: 20, load: 60, pax: 0, len: 12.6 },
   tank:    { name: 'Tank car', short: 'Tank', tare: 20, load: 60, pax: 0, len: 11.6 },
   container: { name: 'Container car', short: 'Containers', tare: 18, load: 62, pax: 0, len: 13.4 },
+  xcoach:  { name: 'Night express coach', short: 'Night coach', tare: 34, load: 0, pax: 56, len: 13.4 },
   coach:   { name: 'Passenger coach', short: 'Coach', tare: 38, load: 0, pax: 60, len: 17.6 },
 };
 export const FREIGHT_CARS = ['hopper', 'boxcar', 'logs', 'tank'];

@@ -46,6 +46,12 @@ const make = {
     k.both((k, s) => { k.pipe('metal', '#8a8f92', .025, [[-l / 2 + .4, y - .1, 1.3 * s], [0, y - .1, 1.32 * s], [l / 2 - .4, y - .1, 1.3 * s]], 12); ladder(k, .75, 1.3 * s, 1.2, 3.7, false); }); truckKit(k, l / 2 - 1.75); truckKit(k, -l / 2 + 1.75); g.add(k.build());
     const t = l / 2 - 1.75; text(g, i % 2 ? 'DAIRY' : 'FAIRHAVEN OIL', 3.0, .5, y + .12, R + .02, i % 2 ? '#1c4a34' : '#ece6d6', -2.4); return { group: g, bf: t, br: -t, update: rollAll(wheelsets(g, [t - .88, t + .88, -t - .88, -t + .88])) };
   },
+  xcoach(i) {                                                  // night express: short, round-roofed, windows lit
+    const g = new THREE.Group(), k = new Kit(), l = 12.9, w = 1.42, col = '#1a2c50', cream = '#d9c79a', y0 = 1.0; under(k, l, 1.02); const r = new THREE.Shape(); r.moveTo(-w - .1, 0); r.bezierCurveTo(-w, .75, -.6, .98, 0, .98); r.bezierCurveTo(.6, .98, w, .75, w + .1, 0); r.closePath();
+    k.box('paint', col, l - .5, 1.05, w * 2, 0, y0 + .52, 0); k.box('paint', cream, l - .5, 1.25, w * 2 - .02, 0, 2.67, 0); k.box('paint', col, l - .5, .16, w * 2 + .04, 0, 3.32, 0); k.extrude('iron', '#59616e', r, l, -l / 2, 3.38, 0, 0, Math.PI / 2, 0, 0, 14);
+    k.both((k, s) => { for (let j = 0; j < 7; j++) { const x = (j - 3) * 1.62; k.box('metal', '#d9a441', 1.24, 1.06, .02, x, 2.66, (w + .0) * s); k.box('glow', '#ffcf7a', 1.1, .92, .03, x, 2.66, (w + .01) * s); k.box('paint', col, .05, .92, .04, x, 2.66, (w + .015) * s); } for (const y of [1.12, 2.0, 3.22]) k.box('metal', '#d9a441', l - .5, .035, .02, 0, y, (w + .025) * s); k.box('paint', col, .1, 2.3, 1, (l / 2 - .2) * s, 2.15, 0); k.box('glow', '#ffcf7a', .04, .8, .5, (l / 2 - .13) * s, 2.7, 0); k.add(new THREE.SphereGeometry(.1, 8, 6), 'glow', '#ff4a3a', (l / 2 - .1) * s, 2.1, 1.2); });
+    const t = l / 2 - 2.2; truckKit(k, t); truckKit(k, -t); g.add(k.build()); text(g, 'NIGHT EXPRESS', 4.2, .34, 1.58, w + .02, '#e2b04e'); return { group: g, bf: t, br: -t, update: rollAll(wheelsets(g, [t - .88, t + .88, -t - .88, -t + .88])) };
+  },
   coach(i, liv) {
     const g = new THREE.Group(), k = new Kit(), l = 16.8, w = 1.42, col = { black: '#24382e', green: '#1c4a34', blue: '#1b3f66', maroon: '#6a1a1f' }[liv] || '#24382e', y0 = 1.0, sill = 2.05, head = 2.95, eave = 3.3; under(k, l, 1.02);
     k.both((k, s) => {
